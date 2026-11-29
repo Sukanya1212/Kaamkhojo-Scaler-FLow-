@@ -163,45 +163,50 @@ export default function JobResults() {
         </div>
       </div>
 
-      {/* Voice Refine Bar */}
-      <div className="bg-brandSurface border border-brandBorder rounded-2xl p-3 flex items-center justify-between shadow-subtle gap-2">
-        <div className="flex items-center gap-2 overflow-hidden">
-          <button
-            onClick={toggleVoiceRefine}
-            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
-              isRefiningVoice
-                ? 'bg-brandRed text-white animate-pulse'
-                : 'bg-primary text-white hover:bg-primary-dark'
-            }`}
-            aria-label="बोलकर फ़िल्टर करें"
+          {/* बोलकर काम ढूंढें - Homepage Style Voice Search Box */}
+          <div
+            onClick={() => navigate('/voice-search')}
+            className="bg-brandSurface border-2 border-primary/20 hover:border-primary rounded-2xl p-4 shadow-card text-center cursor-pointer active:scale-[0.99] transition-all group"
           >
-            <Mic className="w-4 h-4" />
-          </button>
-          <div className="truncate">
-            <p className="text-xs font-bold text-brandCharcoal font-hindi truncate">
-              {isRefiningVoice ? 'बोलिए... (जैसे: ₹700 से ज्यादा)' : 'बोलकर फ़िल्टर बदलें'}
+            <div className="w-12 h-12 rounded-full bg-brandBg border border-brandBorder mx-auto flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary group-hover:text-white transition-all mb-2 shadow-xs">
+              <Mic className="w-6 h-6 stroke-[2.2]" />
+            </div>
+            <h2 className="text-sm font-bold text-brandCharcoal font-hindi group-hover:text-primary transition-colors">
+              {isHi ? 'बोलकर काम ढूंढें' : 'Speak to Find Jobs'}
+            </h2>
+            <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors mt-0.5">
+              Tap to speak in Hindi
             </p>
-            <p className="text-[10px] text-brandMuted truncate">
-              उदा. "सिर्फ ₹700 से ज्यादा वाली नौकरियां दिखाओ"
-            </p>
-          </div>
-        </div>
 
-        {/* Quick wage filter buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          {[600, 750].map(wage => (
-            <button
-              key={wage}
-              onClick={() => setFilterMinWage(filterMinWage === wage ? null : wage)}
-              className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition-all ${
-                filterMinWage === wage
-                  ? 'bg-primary text-white border-primary'
-                  : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
+            {/* Quick wage filter buttons */}
+                <div
+                  className="flex items-center justify-center gap-2 pt-3 mt-3 border-t border-brandBorder/60"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <span className="text-[11px] text-brandMuted font-medium">
+                    {isHi ? 'त्वरित फ़िल्टर:' : 'Filter:'}
+                  </span>
+                  {[600, 750, 900].map(wage => (
+                    <button
+                      key={wage}
+                      type="button"
+                      onClick={() => setFilterMinWage(filterMinWage === wage ? null : wage)}
+                              ? 'bg-primary text-white border-primary shadow-xs'
+                              : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
               }`}
             >
               ₹{wage}+
             </button>
           ))}
+          {filterMinWage && (
+            <button
+              type="button"
+              onClick={() => setFilterMinWage(null)}
+              className="text-[11px] text-brandRed hover:underline font-bold ml-1"
+            >
+              {isHi ? 'हटाएं' : 'Clear'}
+            </button>
+          )}
         </div>
       </div>
 

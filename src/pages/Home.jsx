@@ -43,11 +43,16 @@ export default function Home() {
 
   useEffect(() => {
     async function loadJobs() {
-      const results = await jobService.getJobs({ location: userLocation.city || 'Kanpur' });
+      // Prioritize worker's own trade skill if logged in
+      const searchCriteria = {
+        location: userLocation.city || 'Kanpur',
+        skill: profile?.primarySkill || null
+      };
+      const results = await jobService.getJobs(searchCriteria);
       setNearbyJobs(results.slice(0, 4));
     }
     loadJobs();
-  }, [userLocation.city]);
+  }, [userLocation.city, profile?.primarySkill]);
 
   // Handle Role Exploration: "काम ढूंढें" (Worker)
   const handleChooseWorker = () => {

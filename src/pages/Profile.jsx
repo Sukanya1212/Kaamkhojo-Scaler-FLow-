@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   User,
   Phone,
@@ -29,6 +30,7 @@ import LoginModal from '../components/common/LoginModal';
  * 2. Active Profile State: Displays verified trade credentials, audio readout, and in-place editing.
  */
 export default function Profile() {
+  const navigate = useNavigate();
   const { profile, updateProfile, logout, language } = useWorker();
   const isHi = language === 'hi-IN';
 
@@ -42,7 +44,9 @@ export default function Profile() {
     experience: '5 साल',
     preferredLocation: 'Kanpur',
     preferredLanguage: language,
-    dailyWageExpectation: '₹800'
+    dailyWageExpectation: '₹800',
+    availability: 'Available',
+    availabilityLabel: 'Available for work'
   });
   const [saveToast, setSaveToast] = useState(false);
 
@@ -50,6 +54,57 @@ export default function Profile() {
   const [showVoiceModal, setShowVoiceModal] = useState(false);
   const [showManualModal, setShowManualModal] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
+
+  // Calculate Profile Completion Percentage
+  const calculateCompletion = (p) => {
+    if (!p) return 0;
+    let score = 0;
+    if (p.name && p.name.trim()) score += 25;
+    if (p.phone && p.phone.trim()) score += 25;
+    if (p.primarySkill && p.primarySkill.trim()) score += 25;
+    if (p.preferredLocation && p.preferredLocation.trim()) score += 15;
+    if (p.experience && p.experience.trim()) score += 10;
+    return Math.min(score, 100);
+  };
+
+  const completionPercent = calculateCompletion(profile);
+
+  // Availability Options
+  const availabilityOptions = [
+    {
+      id: 'Available',
+      labelHi: 'काम के लिए उपलब्ध (Available for work)',
+      labelEn: 'Available for work',
+      dotColor: 'bg-emerald-500',
+      badgeColor: 'bg-emerald-50 text-emerald-700 border-emerald-200'
+    },
+    {
+      id: 'Working',
+      labelHi: 'वर्तमान में कार्यरत (Currently working)',
+      labelEn: 'Currently working',
+      dotColor: 'bg-amber-500',
+      badgeColor: 'bg-amber-50 text-amber-700 border-amber-200'
+    },
+    {
+      id: 'NotAvailable',
+      labelHi: 'उपलब्ध नहीं (Not available)',
+      labelEn: 'Not available',
+      dotColor: 'bg-red-500',
+      badgeColor: 'bg-red-50 text-red-700 border-red-200'
+    }
+  ];
+
+  const currentAvailability = profile?.availability || 'Available';
+
+  const handleAvailabilityChange = async (optId) => {
+    const opt = availabilityOptions.find(o => o.id === optId);
+    const updated = {
+      ...profile,
+      availability: optId,
+      availabilityLabel: isHi ? opt.labelHi : opt.labelEn
+    };
+    await updateProfile(updated);
+  };
 
   const handleSave = (e) => {
     e.preventDefault();
@@ -111,6 +166,85 @@ export default function Profile() {
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-bold flex items-center gap-2">
           <CheckCircle className="w-4 h-4 text-emerald-600" />
           <span>{isHi ? 'प्रोफ़ाइल सफलतापूर्वक सेव हो गई!' : 'Profile saved successfully!'}</span>
+        </div>
+      )}
+
+      {/* बोलकर काम ढूंढें (Voice Job Search - Same as Homepage) */}
+      <div
+        onClick={() => navigate('/voice-search')}
+        className="bg-white border-2 border-primary/25 hover:border-primary rounded-2xl p-4 shadow-card text-center cursor-pointer active:scale-[0.98] transition-all hover:shadow-md group"
+      >
+        <div className="w-12 h-12 rounded-full bg-primary/10 border border-primary/20 mx-auto flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary group-hover:text-white transition-all mb-2">
+          <Mic className="w-6 h-6 stroke-[2.2]" />
+        </div>
+        <h3 className="text-sm font-bold text-brandCharcoal font-hindi group-hover:text-primary transition-colors">
+          {isHi ? 'बोलकर काम ढूंढें' : 'Speak to Find Jobs'}
+        </h3>
+        <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors mt-0.5">
+          Tap to speak in Hindi
+        </p>
+      </div>
+
+      {/* A. Profile Completion Indicator */}
+      {profile && (
+        <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brandCharcoal font-hindi">
+              {isHi ? 'आपकी प्रोफ़ाइल (Your profile)' : 'Your profile'}
+            </span>
+            <span className="text-xs font-extrabold text-primary">
+              {completionPercent}%
+            </span>
+          </div>
+
+          {/* Progress Bar */}
+          <div className="w-full bg-brandBg h-2 rounded-full overflow-hidden border border-brandBorder/60">
+            <div
+              className="bg-primary h-full rounded-full transition-all duration-500 ease-out"
+              style={{ width: `${completionPercent}%` }}
+            />
+          </div>
+
+          <p className="text-[11px] text-brandMuted">
+            {isHi
+              ? 'काम की बेहतर मैचिंग के लिए अपनी प्रोफ़ाइल पूरी करें।'
+              : 'Complete your profile to improve job matching.'}
+          </p>
+        </div>
+      )}
+
+      {/* C. Availability Toggle Card */}
+      {profile && (
+        <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brandCharcoal font-hindi">
+              {isHi ? 'कार्य उपलब्धता (Availability)' : 'Availability Status'}
+            </span>
+            <span className="text-[10px] text-brandMuted">
+              {isHi ? 'ठेकेदारों को तुरंत दिखेगा' : 'Visible to contractors'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {availabilityOptions.map(opt => {
+              const isSelected = currentAvailability === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => handleAvailabilityChange(opt.id)}
+                  className={`py-2 px-3 rounded-xl border text-left text-xs font-bold flex items-center gap-2 transition-all active:scale-95 ${
+                    isSelected
+                      ? 'bg-primary text-white border-primary shadow-xs'
+                      : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary/40'
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-white' : opt.dotColor}`} />
+                  <span className="truncate">{opt.labelEn}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 

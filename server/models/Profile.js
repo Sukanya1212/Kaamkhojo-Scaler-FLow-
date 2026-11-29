@@ -11,6 +11,12 @@ const profileSchema = new mongoose.Schema({
   preferredLocation: { type: String, default: 'Kanpur' },
   preferredLanguage: { type: String, default: 'hi-IN' },
   dailyWageExpectation: { type: String, default: '₹800' },
+  availability: {
+    type: String,
+    enum: ['Available', 'Working', 'NotAvailable'],
+    default: 'Available'
+  },
+  availabilityLabel: { type: String, default: 'Available for work' },
   verified: { type: Boolean, default: true }
 }, { timestamps: true });
 

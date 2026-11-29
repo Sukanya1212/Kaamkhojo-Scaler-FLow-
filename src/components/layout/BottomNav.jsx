@@ -6,7 +6,7 @@ import { contractorService } from '../../services/contractorService';
 
 export default function BottomNav() {
   const location = useLocation();
-  const { applications, language, appMode } = useWorker();
+  const { applications, language, appMode, profile } = useWorker();
   const isHi = language === 'hi-IN';
   const isContractor = appMode === 'contractor' || location.pathname.startsWith('/contractor');
 
@@ -49,8 +49,10 @@ export default function BottomNav() {
     },
     {
       to: '/profile',
-      label: isHi ? 'प्रोफ़ाइल' : 'Profile',
-      icon: User
+      label: profile?.name ? profile.name.trim().split(' ')[0] : (isHi ? 'प्रोफ़ाइल' : 'Profile'),
+      icon: User,
+      isAvatar: Boolean(profile?.name),
+      avatarChar: profile?.name ? profile.name.trim().charAt(0) : null
     }
   ];
 
@@ -75,7 +77,13 @@ export default function BottomNav() {
               }
             >
               <div className="relative">
-                <Icon className="w-5 h-5 stroke-[2.2]" />
+                {item.isAvatar ? (
+                  <div className="w-5 h-5 rounded-full bg-primary text-white text-[11px] font-bold flex items-center justify-center leading-none shadow-xs">
+                    {item.avatarChar}
+                  </div>
+                ) : (
+                  <Icon className="w-5 h-5 stroke-[2.2]" />
+                )}
                 {item.badge && (
                   <span className="absolute -top-1.5 -right-2.5 bg-primary text-white text-[10px] font-bold rounded-full h-4 min-w-[16px] px-1 flex items-center justify-center">
                     {item.badge}
