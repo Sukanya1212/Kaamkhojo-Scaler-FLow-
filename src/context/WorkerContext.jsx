@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { defaultWorkerProfile, sampleInitialApplications, sampleJobs } from '../data/sampleJobs';
+import { profileService } from '../services/profileService';
 
 const WorkerContext = createContext(null);
 
@@ -14,16 +15,22 @@ export const WorkerProvider = ({ children }) => {
     return localStorage.getItem('kk_app_mode') || 'worker';
   });
 
-  // 2. Worker Profile
+  // 2. Worker Profile: null initially if not created by user yet
   const [profile, setProfile] = useState(() => {
     const saved = localStorage.getItem('kk_worker_profile');
-    return saved ? JSON.parse(saved) : defaultWorkerProfile;
+    return saved ? JSON.parse(saved) : null;
   });
 
-  // 3. Submitted applications
+  // User current location state
+  const [userLocation, setUserLocation] = useState(() => {
+    const saved = localStorage.getItem('kk_user_location');
+    return saved ? JSON.parse(saved) : { city: 'Kanpur', isAllowed: false };
+  });
+
+  // 3. Submitted applications: clean empty array for new users, only real submitted jobs appear
   const [applications, setApplications] = useState(() => {
     const saved = localStorage.getItem('kk_applications');
-    return saved ? JSON.parse(saved) : sampleInitialApplications;
+    return saved ? JSON.parse(saved) : [];
   });
 
   // 4. Current voice search query / parsed filter state
@@ -49,8 +56,16 @@ export const WorkerProvider = ({ children }) => {
   }, [appMode]);
 
   useEffect(() => {
-    localStorage.setItem('kk_worker_profile', JSON.stringify(profile));
+    if (profile) {
+      localStorage.setItem('kk_worker_profile', JSON.stringify(profile));
+    } else {
+      localStorage.removeItem('kk_worker_profile');
+    }
   }, [profile]);
+
+  useEffect(() => {
+    localStorage.setItem('kk_user_location', JSON.stringify(userLocation));
+  }, [userLocation]);
 
   useEffect(() => {
     localStorage.setItem('kk_applications', JSON.stringify(applications));
@@ -83,8 +98,18 @@ export const WorkerProvider = ({ children }) => {
     return { success: true, application: newApplication };
   };
 
-  const updateProfile = (updatedFields) => {
-    setProfile(prev => ({ ...prev, ...updatedFields }));
+  const updateProfile = async (updatedFields) => {
+    const updated = { ...(profile || {}), ...updatedFields };
+    setProfile(updated);
+    // Explicitly send POST request to MongoDB backend API
+    await profileService.saveProfile(updated);
+  };
+
+  const logout = () => {
+    setProfile(null);
+    localStorage.removeItem('kk_worker_profile');
+    localStorage.removeItem('kk_applications');
+    setApplications([]);
   };
 
   const hasApplied = (jobId) => {
@@ -100,6 +125,9 @@ export const WorkerProvider = ({ children }) => {
         setAppMode,
         profile,
         updateProfile,
+        logout,
+        userLocation,
+        setUserLocation,
         applications,
         applyForJob,
         hasApplied,

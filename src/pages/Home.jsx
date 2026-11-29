@@ -1,195 +1,293 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Sparkles, ArrowRight, Volume2, Search, MapPin, Compass } from 'lucide-react';
-import MicButton from '../components/voice/MicButton';
-import TTSButton from '../components/voice/TTSButton';
+import {
+  Mic,
+  Search,
+  Briefcase,
+  MapPin,
+  Sparkles,
+  ArrowRight,
+  ShieldCheck,
+  CheckCircle2
+} from 'lucide-react';
 import { useWorker } from '../context/WorkerContext';
-import { sampleJobs } from '../data/sampleJobs';
+import { jobService } from '../services/jobService';
+import LocationPermissionModal from '../components/common/LocationPermissionModal';
+import ProfileRequiredModal from '../components/profile/ProfileRequiredModal';
+import VoiceProfileModal from '../components/profile/VoiceProfileModal';
+import ManualProfileModal from '../components/profile/ManualProfileModal';
 
+/**
+ * Screen 1: Redesigned Homepage matching the user's reference image:
+ * - Top Forest Green Hero Banner: "कामखोजो" + "Demo App", "काम ढूंढना अब आसान!", "बोलिए और अपना काम खोजिए।"
+ * - Tap to speak in Hindi central voice input box.
+ * - "आप क्या करना चाहते हैं?" Feature Cards:
+ *     1. "काम ढूंढें" (Worker)
+ *     2. "काम दें" (Contractor)
+ * - "Nearby jobs" with Mason, Labour clean cards.
+ * - Location Permission Modal and "Profile Required" Voice Gating on Job Apply.
+ */
 export default function Home() {
   const navigate = useNavigate();
-  const { language, profile, setActiveVoiceSearch } = useWorker();
+  const { language, setAppMode, profile, applyForJob, userLocation, setUserLocation } = useWorker();
   const isHi = language === 'hi-IN';
 
-  const greeting = isHi
-    ? `नमस्ते ${profile.name.split(' ')[0]} जी! आज काम ढूंढें?`
-    : `Namaste ${profile.name.split(' ')[0]}! Find work today?`;
+  const [nearbyJobs, setNearbyJobs] = useState([]);
+  const [showLocationModal, setShowLocationModal] = useState(false);
+  const [pendingJobToApply, setPendingJobToApply] = useState(null);
 
-  const exampleQueries = [
-    {
-      text: 'मुझे कानपुर में 5 किमी के अंदर राजमिस्त्री का काम चाहिए।',
-      roman: 'Mujhe Kanpur mein 5 kilometre ke andar rajmistri ka kaam chahiye.',
-      skill: 'rajmistri',
-      location: 'Kanpur',
-      radius: 5
-    },
-    {
-      text: 'लखनऊ में इलेक्ट्रीशियन की जॉब बताओ।',
-      roman: 'Lucknow mein electrician ki job batao.',
-      skill: 'electrician',
-      location: 'Lucknow',
-      radius: 8
-    },
-    {
-      text: 'मेरे आस-पास लेबर / मजदूर का काम है?',
-      roman: 'Mere aas-paas labour ka kaam hai?',
-      skill: 'labour',
-      location: 'Kanpur',
-      radius: 5
+  // Profile Gating Modals
+  const [showProfileRequiredModal, setShowProfileRequiredModal] = useState(false);
+  const [showVoiceProfileModal, setShowVoiceProfileModal] = useState(false);
+  const [showManualProfileModal, setShowManualProfileModal] = useState(false);
+
+  useEffect(() => {
+    async function loadJobs() {
+      const results = await jobService.getJobs({ location: userLocation.city || 'Kanpur' });
+      setNearbyJobs(results.slice(0, 4));
     }
-  ];
+    loadJobs();
+  }, [userLocation.city]);
 
-  const handleStartVoice = () => {
-    navigate('/voice-search');
+  // Handle Role Exploration: "काम ढूंढें" (Worker)
+  const handleChooseWorker = () => {
+    setAppMode('worker');
+    if (!userLocation.isAllowed) {
+      setShowLocationModal(true);
+    } else {
+      navigate('/jobs');
+    }
   };
 
-  const handleExampleClick = (example) => {
-    setActiveVoiceSearch({
-      skill: example.skill,
-      skillLabel: example.skill === 'rajmistri' ? 'राजमिस्त्री' : example.skill === 'electrician' ? 'इलेक्ट्रीशियन' : 'मजदूर',
-      location: example.location,
-      radius: example.radius,
-      minWage: null,
-      rawQuery: example.roman,
-      confirmed: false
+  // Handle Role Exploration: "काम दें" (Contractor)
+  const handleChooseContractor = () => {
+    setAppMode('contractor');
+    navigate('/contractor');
+  };
+
+  // Location granted callback
+  const handleLocationAllowed = (loc) => {
+    setUserLocation(loc);
+    setShowLocationModal(false);
+    navigate('/jobs');
+  };
+
+  // Job application attempt with Profile Gating
+  const handleApplyClick = (e, job) => {
+    e.stopPropagation();
+    setPendingJobToApply(job);
+
+    if (!profile) {
+      // Worker has not created profile yet -> Open Voice-Prompted Gating Modal
+      setShowProfileRequiredModal(true);
+    } else {
+      // Profile exists -> Proceed directly to application
+      executeApply(job);
+    }
+  };
+
+  const executeApply = (job) => {
+    const result = applyForJob(job);
+    navigate('/application-success', {
+      state: {
+        jobTitle: job.title,
+        contractorName: job.contractor.name,
+        dailyWage: job.dailyWage,
+        location: job.location,
+        applicationId: result.application.id
+      }
     });
-    navigate('/voice-search', { state: { prefilledQuery: example.roman } });
+  };
+
+  // Profile Created Callback
+  const handleProfileCreated = (newProfile) => {
+    setShowVoiceProfileModal(false);
+    setShowManualProfileModal(false);
+    setShowProfileRequiredModal(false);
+
+    // Auto-resume application if user had clicked apply on a job
+    if (pendingJobToApply) {
+      executeApply(pendingJobToApply);
+      setPendingJobToApply(null);
+    } else {
+      navigate('/jobs');
+    }
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Header Greeting Section */}
-      <section className="bg-brandSurface border border-brandBorder rounded-3xl p-5 shadow-subtle relative overflow-hidden">
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary/10 text-secondary text-xs font-semibold mb-2.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>{isHi ? 'आवाज से काम ढूंढें' : 'Voice-Powered Discovery'}</span>
-          </div>
+    <div className="space-y-5 -mx-4 -mt-4">
+      {/* 1. Top Green Banner matching user reference PDF/image */}
+      <section className="bg-[#114b30] text-white pt-6 pb-7 px-5 rounded-b-[2rem] shadow-subtle relative overflow-hidden">
+        {/* Top Header line */}
+        <div className="flex items-center justify-between mb-4">
+          <span className="text-xl font-bold tracking-tight font-hindi">कामखोजो</span>
+          <span className="text-[11px] font-semibold bg-[#1a6442] text-brandAccent px-2.5 py-0.5 rounded-full border border-white/10">
+            Demo App
+          </span>
+        </div>
 
-          <h1 className="text-xl font-bold text-brandCharcoal leading-tight font-hindi">
-            {greeting}
+        {/* Title and Subtitle */}
+        <div className="space-y-1 mb-5">
+          <h1 className="text-2xl font-extrabold tracking-tight font-hindi leading-tight">
+            काम ढूंढना अब आसान!
           </h1>
-
-          <p className="text-xs text-brandMuted mt-1.5 leading-relaxed">
-            {isHi
-              ? 'बिना फॉर्म भरे या टाइप किए, बस बोलकर अपने आस-पास दिहाड़ी और हुनर का काम पाएं।'
-              : 'Find nearby jobs simply by speaking. No complex typing or forms required.'}
+          <p className="text-xs text-white/80 font-hindi">
+            बोलिए और अपना काम खोजिए।
           </p>
         </div>
 
-        {/* Soft background shape */}
-        <div className="absolute -right-10 -bottom-10 w-32 h-32 rounded-full bg-brandAccent/30 pointer-events-none" />
-      </section>
-
-      {/* 2. Hero Circular Microphone Section */}
-      <section className="bg-brandSurface border border-brandBorder rounded-3xl p-6 shadow-card flex flex-col items-center text-center relative">
-        <p className="text-sm font-bold text-brandCharcoal mb-1 font-hindi">
-          बोलकर बताएं, आपको कैसा काम चाहिए?
-        </p>
-        <p className="text-xs text-brandMuted mb-6">
-          Tap the mic below and state your skill & city
-        </p>
-
-        {/* Distinctive Hero Mic Button */}
-        <MicButton
-          size="large"
-          isListening={false}
-          onClick={handleStartVoice}
-          label={isHi ? 'माइक दबाएं और बोलें' : 'Tap to Speak'}
-        />
-
-        <div className="mt-5 inline-flex items-center gap-2 bg-brandBg border border-brandBorder px-3 py-1.5 rounded-full text-[11px] text-brandMuted">
-          <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />
-          <span>{isHi ? 'हिन्दी और English दोनों समझता है' : 'Understands Hindi & English'}</span>
-        </div>
-      </section>
-
-      {/* 3. Example Voice Commands */}
-      <section className="space-y-2.5">
-        <div className="flex items-center justify-between px-1">
-          <h2 className="text-xs font-bold text-brandMuted uppercase tracking-wider">
-            {isHi ? 'आप ऐसे बोल सकते हैं:' : 'Example Voice Commands:'}
-          </h2>
-          <TTSButton
-            text="आप बोल सकते हैं: मुझे कानपुर में 5 किलोमीटर के अंदर राजमिस्त्री का काम चाहिए, या लखनऊ में इलेक्ट्रीशियन की जॉब बताओ।"
-            size="compact"
-          />
-        </div>
-
-        <div className="space-y-2">
-          {exampleQueries.map((ex, idx) => (
-            <button
-              key={idx}
-              onClick={() => handleExampleClick(ex)}
-              className="w-full text-left bg-brandSurface hover:bg-brandBg border border-brandBorder hover:border-secondary/50 rounded-2xl p-3.5 shadow-subtle transition-all active:scale-[0.99] flex items-center justify-between gap-3 group"
-            >
-              <div className="flex items-start gap-2.5">
-                <div className="w-7 h-7 rounded-full bg-secondary/10 flex items-center justify-center shrink-0 mt-0.5 text-secondary">
-                  <Volume2 className="w-3.5 h-3.5" />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-brandCharcoal font-hindi leading-snug">
-                    "{ex.text}"
-                  </p>
-                  <p className="text-[11px] text-brandMuted mt-0.5">
-                    "{ex.roman}"
-                  </p>
-                </div>
-              </div>
-              <ArrowRight className="w-4 h-4 text-brandMuted group-hover:text-primary shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* 4. Recent Local Opportunities Snippet */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between px-1">
-          <div className="flex items-center gap-1.5">
-            <Compass className="w-4 h-4 text-primary" />
-            <h2 className="text-sm font-bold text-brandCharcoal">
-              {isHi ? 'कानपुर में हालिया काम' : 'Recent Work in Kanpur'}
-            </h2>
+        {/* Big White Voice Search Input Box */}
+        <div
+          onClick={() => navigate('/voice-search')}
+          className="bg-white rounded-2xl p-5 shadow-card text-center cursor-pointer active:scale-[0.99] transition-transform hover:shadow-lg group"
+        >
+          <div className="w-12 h-12 rounded-full bg-brandBg border border-brandBorder mx-auto flex items-center justify-center text-primary group-hover:scale-105 transition-transform mb-2">
+            <Mic className="w-6 h-6 stroke-[2.2]" />
           </div>
-          <button
-            onClick={() => navigate('/jobs')}
-            className="text-xs font-semibold text-primary hover:text-primary-dark"
-          >
-            {isHi ? 'सभी देखें' : 'View All'}
-          </button>
-        </div>
-
-        <div className="bg-brandSurface border border-brandBorder rounded-2xl divide-y divide-brandBorder shadow-subtle">
-          {sampleJobs.slice(0, 3).map((job) => (
-            <div
-              key={job.id}
-              onClick={() => navigate(`/jobs/${job.id}`)}
-              className="p-3.5 hover:bg-brandBg cursor-pointer transition-colors flex items-center justify-between gap-3"
-            >
-              <div>
-                <p className="text-xs font-bold text-brandCharcoal font-hindi">
-                  {job.title}
-                </p>
-                <div className="flex items-center gap-2 text-[11px] text-brandMuted mt-0.5">
-                  <span className="flex items-center gap-0.5">
-                    <MapPin className="w-3 h-3 text-secondary" />
-                    {job.location}
-                  </span>
-                  <span>•</span>
-                  <span>{job.workStarts}</span>
-                </div>
-              </div>
-
-              <div className="text-right shrink-0">
-                <span className="text-xs font-bold text-primary-dark bg-brandAccent/40 px-2 py-1 rounded-lg">
-                  ₹{job.dailyWage} / दिन
-                </span>
-              </div>
-            </div>
-          ))}
+          <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors">
+            Tap to speak in Hindi
+          </p>
         </div>
       </section>
+
+      {/* Main Container below Banner */}
+      <div className="px-4 space-y-6">
+        {/* 2. "आप क्या करना चाहते हैं?" Feature Exploration Section */}
+        <section className="space-y-3">
+          <h2 className="text-sm font-bold text-brandCharcoal font-hindi">
+            आप क्या करना चाहते हैं?
+          </h2>
+
+          <div className="grid grid-cols-2 gap-3">
+            {/* Card 1: काम ढूंढें (Worker) */}
+            <button
+              type="button"
+              onClick={handleChooseWorker}
+              className="bg-brandSurface hover:bg-[#F2F6F1] border border-brandBorder/80 rounded-2xl p-4 text-center shadow-subtle flex flex-col items-center justify-center space-y-1.5 active:scale-[0.98] transition-all group"
+            >
+              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-colors">
+                <Search className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <span className="text-sm font-bold text-brandCharcoal font-hindi group-hover:text-primary">
+                काम ढूंढें
+              </span>
+              <span className="text-[11px] text-brandMuted font-medium">
+                Worker
+              </span>
+            </button>
+
+            {/* Card 2: काम दें (Contractor) */}
+            <button
+              type="button"
+              onClick={handleChooseContractor}
+              className="bg-brandSurface hover:bg-[#F2F6F1] border border-brandBorder/80 rounded-2xl p-4 text-center shadow-subtle flex flex-col items-center justify-center space-y-1.5 active:scale-[0.98] transition-all group"
+            >
+              <div className="w-10 h-10 rounded-full bg-secondary/15 flex items-center justify-center text-secondary group-hover:bg-secondary group-hover:text-white transition-colors">
+                <Briefcase className="w-5 h-5 stroke-[2.2]" />
+              </div>
+              <span className="text-sm font-bold text-brandCharcoal font-hindi group-hover:text-secondary-dark">
+                काम दें
+              </span>
+              <span className="text-[11px] text-brandMuted font-medium">
+                Contractor
+              </span>
+            </button>
+          </div>
+        </section>
+
+        {/* 3. Nearby Jobs Section */}
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-brandCharcoal font-hindi">
+              Nearby jobs
+            </h2>
+            <button
+              onClick={() => navigate('/jobs')}
+              className="text-xs font-semibold text-primary hover:text-primary-dark"
+            >
+              सभी देखें
+            </button>
+          </div>
+
+          <div className="space-y-2.5">
+            {nearbyJobs.map((job) => {
+              const jobId = job._id || job.id;
+              return (
+                <div
+                  key={jobId}
+                  onClick={() => navigate(`/jobs/${jobId}`)}
+                  className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle hover:border-secondary/40 transition-all cursor-pointer relative"
+                >
+                  <div className="flex items-start justify-between">
+                    <div>
+                      <h3 className="text-sm font-bold text-brandCharcoal font-hindi">
+                        {job.title}
+                      </h3>
+                      <div className="flex items-baseline gap-1 font-bold text-primary-dark mt-1">
+                        <span className="text-base leading-none">₹{job.dailyWage}</span>
+                        <span className="text-xs text-brandMuted font-medium">/day</span>
+                      </div>
+                      <p className="text-[11px] text-brandMuted mt-1">
+                        {job.city || 'Kanpur'} • {job.distance} km away • {job.workersRequired} vacancies
+                      </p>
+                    </div>
+
+                    <div className="flex flex-col items-end gap-2">
+                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                        Available
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={(e) => handleApplyClick(e, job)}
+                        className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white text-[11px] font-bold shadow-subtle active:scale-95 transition-transform"
+                      >
+                        अप्लाई करें
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        <p className="text-[11px] text-center text-brandMuted pt-2 pb-4">
+          Illustrative prototype screen • KaamKhojo Voice Platform
+        </p>
+      </div>
+
+      {/* Modals */}
+      <LocationPermissionModal
+        isOpen={showLocationModal}
+        onClose={() => setShowLocationModal(false)}
+        onAllow={handleLocationAllowed}
+      />
+
+      <ProfileRequiredModal
+        isOpen={showProfileRequiredModal}
+        onClose={() => setShowProfileRequiredModal(false)}
+        onStartVoiceMode={() => {
+          setShowProfileRequiredModal(false);
+          setShowVoiceProfileModal(true);
+        }}
+        onStartManualMode={() => {
+          setShowProfileRequiredModal(false);
+          setShowManualProfileModal(true);
+        }}
+      />
+
+      <VoiceProfileModal
+        isOpen={showVoiceProfileModal}
+        onClose={() => setShowVoiceProfileModal(false)}
+        onProfileCreated={handleProfileCreated}
+      />
+
+      <ManualProfileModal
+        isOpen={showManualProfileModal}
+        onClose={() => setShowManualProfileModal(false)}
+        onProfileCreated={handleProfileCreated}
+      />
     </div>
   );
 }

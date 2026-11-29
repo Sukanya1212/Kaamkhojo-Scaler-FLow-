@@ -68,12 +68,25 @@ export const jobService = {
   },
 
   async getJobById(id) {
+    if (!id) return null;
     try {
-      const response = await api.get(`/jobs/${id}`, { timeout: 2000 });
+      const response = await api.get(`/jobs/${id}`, { timeout: 3000 });
       if (response?.data?.job) return response.data.job;
     } catch (e) {
       // fallback
     }
-    return sampleJobs.find(j => j.id === id) || null;
+
+    // Check in synced local jobs first
+    try {
+      const storedCross = safeStorage.getItem('kk_published_worker_jobs');
+      if (storedCross) {
+        const publishedJobs = JSON.parse(storedCross);
+        const found = publishedJobs.find(j => j._id === id || j.id === id);
+        if (found) return found;
+      }
+    } catch (e) {}
+
+    // Check in sampleJobs fallback
+    return sampleJobs.find(j => j._id === id || j.id === id) || null;
   }
 };

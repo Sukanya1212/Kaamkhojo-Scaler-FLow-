@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import mongoose from 'mongoose';
 import Job from './models/Job.js';
 import Application from './models/Application.js';
+import Profile from './models/Profile.js';
 
 dotenv.config();
 
@@ -19,6 +20,7 @@ app.use(express.json());
 let isDbConnected = false;
 let memoryJobs = [];
 let memoryApplications = [];
+let memoryProfiles = [];
 
 // Connect MongoDB Atlas
 const connectDB = async () => {
@@ -194,6 +196,95 @@ app.get('/api/contractor/jobs', async (req, res) => {
       return res.json({ success: true, jobs });
     }
     res.json({ success: true, jobs: memoryJobs });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 6. POST /api/profile - Create or Update Worker Profile in MongoDB Atlas
+app.post('/api/profile', async (req, res) => {
+  try {
+    const profileData = req.body;
+    console.log('📥 [API] POST /api/profile received:', profileData.name);
+
+    if (isDbConnected) {
+      // Find existing by phone or create new
+      let profile = await Profile.findOne({ phone: profileData.phone || '+91 98765 12345' });
+      if (profile) {
+        Object.assign(profile, profileData);
+        await profile.save();
+      } else {
+        profile = new Profile(profileData);
+        await profile.save();
+      }
+      console.log('✅ [MongoDB Atlas] Profile saved successfully to Database:', profile.name);
+      return res.status(201).json({ success: true, profile });
+    }
+
+    // In-memory fallback
+    memoryProfiles = [profileData];
+    res.status(201).json({ success: true, profile: profileData });
+  } catch (err) {
+    console.error('❌ Error saving profile:', err);
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 7. GET /api/profile - Fetch worker profile
+app.get('/api/profile', async (req, res) => {
+  try {
+    if (isDbConnected) {
+      const profile = await Profile.findOne().sort({ updatedAt: -1 });
+      return res.json({ success: true, profile });
+    }
+    res.json({ success: true, profile: memoryProfiles[0] || null });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// 8. POST /api/login - Secure login with Mobile number & Password
+app.post('/api/login', async (req, res) => {
+  try {
+    const { phone, password } = req.body;
+    if (!phone) {
+      return res.status(400).json({ success: false, message: 'मोबाइल नंबर दर्ज करना आवश्यक है।' });
+    }
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'कृपया पासवर्ड या सुरक्षा पिन दर्ज करें।' });
+    }
+
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+    console.log('🔑 [Login Request] Verifying credentials for phone ending in:', cleanPhone);
+
+    if (isDbConnected) {
+      const profile = await Profile.findOne({
+        phone: { $regex: cleanPhone }
+      });
+
+      if (!profile) {
+        return res.status(404).json({ success: false, message: 'इस नंबर से कोई प्रोफ़ाइल नहीं मिली। कृपया नया अकाउंट बनाएं।' });
+      }
+
+      // Check password
+      if (profile.password && profile.password !== password) {
+        return res.status(401).json({ success: false, message: 'गलत पासवर्ड (Incorrect Password)। कृपया सही पासवर्ड डालें।' });
+      }
+
+      console.log('✅ [Login Success] Password verified for:', profile.name);
+      return res.json({ success: true, profile });
+    }
+
+    // In-memory fallback
+    const foundMem = memoryProfiles.find(p => (p.phone || '').replace(/\D/g, '').includes(cleanPhone));
+    if (foundMem) {
+      if (foundMem.password && foundMem.password !== password) {
+        return res.status(401).json({ success: false, message: 'गलत पासवर्ड (Incorrect Password)।' });
+      }
+      return res.json({ success: true, profile: foundMem });
+    }
+
+    res.status(404).json({ success: false, message: 'इस नंबर से कोई प्रोफ़ाइल नहीं मिली। कृपया नया अकाउंट बनाएं।' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

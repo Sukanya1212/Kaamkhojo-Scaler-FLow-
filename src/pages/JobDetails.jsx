@@ -15,6 +15,9 @@ import {
   Send
 } from 'lucide-react';
 import TTSButton from '../components/voice/TTSButton';
+import ProfileRequiredModal from '../components/profile/ProfileRequiredModal';
+import VoiceProfileModal from '../components/profile/VoiceProfileModal';
+import ManualProfileModal from '../components/profile/ManualProfileModal';
 import { jobService } from '../services/jobService';
 import { useWorker } from '../context/WorkerContext';
 import { speakText, stopSpeech } from '../services/voiceService';
@@ -31,12 +34,17 @@ import { parseSpokenQuery } from '../services/intentService';
 export default function JobDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { applyForJob, hasApplied, language } = useWorker();
+  const { applyForJob, hasApplied, language, profile } = useWorker();
   const isHi = language === 'hi-IN';
 
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isApplyingVoice, setIsApplyingVoice] = useState(false);
+
+  // Profile Gating Modals
+  const [showProfileRequiredModal, setShowProfileRequiredModal] = useState(false);
+  const [showVoiceProfileModal, setShowVoiceProfileModal] = useState(false);
+  const [showManualProfileModal, setShowManualProfileModal] = useState(false);
 
   const { isListening, transcript, startListening, stopListening } = useVoice(language);
 
@@ -76,6 +84,16 @@ export default function JobDetails() {
 
   const handleApply = () => {
     if (!job) return;
+
+    if (!profile) {
+      setShowProfileRequiredModal(true);
+      return;
+    }
+
+    executeApplication();
+  };
+
+  const executeApplication = () => {
     const result = applyForJob(job);
     navigate('/application-success', {
       state: {
@@ -86,6 +104,13 @@ export default function JobDetails() {
         applicationId: result.application.id
       }
     });
+  };
+
+  const handleProfileCreated = () => {
+    setShowVoiceProfileModal(false);
+    setShowManualProfileModal(false);
+    setShowProfileRequiredModal(false);
+    executeApplication();
   };
 
   const toggleVoiceApply = () => {
@@ -298,6 +323,32 @@ export default function JobDetails() {
           )}
         </div>
       </div>
+
+      {/* Profile Gating Modals */}
+      <ProfileRequiredModal
+        isOpen={showProfileRequiredModal}
+        onClose={() => setShowProfileRequiredModal(false)}
+        onStartVoiceMode={() => {
+          setShowProfileRequiredModal(false);
+          setShowVoiceProfileModal(true);
+        }}
+        onStartManualMode={() => {
+          setShowProfileRequiredModal(false);
+          setShowManualProfileModal(true);
+        }}
+      />
+
+      <VoiceProfileModal
+        isOpen={showVoiceProfileModal}
+        onClose={() => setShowVoiceProfileModal(false)}
+        onProfileCreated={handleProfileCreated}
+      />
+
+      <ManualProfileModal
+        isOpen={showManualProfileModal}
+        onClose={() => setShowManualProfileModal(false)}
+        onProfileCreated={handleProfileCreated}
+      />
     </div>
   );
 }

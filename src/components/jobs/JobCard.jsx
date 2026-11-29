@@ -14,8 +14,10 @@ export default function JobCard({ job }) {
   const cleanTitle = (job.skillLabel || job.title).replace(/\(.*?\)/g, '').trim();
   const speechText = `${cleanTitle} का काम। स्थान ${job.location}, यह आपकी जगह से ${job.distance} किलोमीटर दूर है। इसमें ${job.dailyWage} रुपये रोजाना नकद दिहाड़ी मिलेगी। कुल ${job.workersRequired} कारीगर चाहिए, और काम ${job.workStarts} शुरू होगा।`;
 
+  const jobId = job._id || job.id;
+
   const handleCardClick = () => {
-    navigate(`/jobs/${job.id}`);
+    navigate(`/jobs/${jobId}`);
   };
 
   return (
@@ -91,7 +93,7 @@ export default function JobCard({ job }) {
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              navigate(`/jobs/${job.id}`);
+              navigate(`/jobs/${jobId}`);
             }}
             className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:text-primary-dark group/btn px-3 py-1.5 rounded-full hover:bg-brandBg transition-colors"
           >
