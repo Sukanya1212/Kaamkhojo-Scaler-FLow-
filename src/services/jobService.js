@@ -1,0 +1,79 @@
+import api from './api.js';
+import { sampleJobs } from '../data/sampleJobs.js';
+import { safeStorage } from './contractorService.js';
+
+/**
+ * Job Service
+ * Provides job filtering and search logic.
+ * Reads from sampleJobs data, and structured for seamless fallback / axios API calls.
+ */
+
+export const jobService = {
+  // Fetch matching jobs with skill, location, radius, and wage filters
+  async getJobs({ skill, location, radius, minWage } = {}) {
+    // If backend is running, try calling the real API first
+    try {
+      const params = {};
+      if (skill) params.skill = skill;
+      if (location) params.location = location;
+      if (radius) params.radius = radius;
+      if (minWage) params.minWage = minWage;
+
+      const response = await api.get('/jobs', { params, timeout: 2000 });
+      if (response?.data?.jobs) {
+        return response.data.jobs;
+      }
+    } catch (err) {
+      // Fallback gracefully to client-side sample data
+      console.info('[KaamKhojo] Serving local verified sample jobs repository');
+    }
+
+    // Include original sample jobs + any contractor-published synced jobs
+    let results = [...sampleJobs];
+    try {
+      const storedCross = safeStorage.getItem('kk_published_worker_jobs');
+      if (storedCross) {
+        const publishedJobs = JSON.parse(storedCross);
+        results = [...publishedJobs, ...results];
+      }
+    } catch (e) {
+      // fallback
+    }
+
+    if (skill) {
+      const cleanSkill = skill.toLowerCase();
+      results = results.filter(j => j.skill.toLowerCase().includes(cleanSkill) || cleanSkill.includes(j.skill.toLowerCase()));
+    }
+
+    if (location) {
+      const cleanLoc = location.toLowerCase();
+      results = results.filter(j =>
+        j.city.toLowerCase().includes(cleanLoc) ||
+        j.location.toLowerCase().includes(cleanLoc)
+      );
+    }
+
+    if (radius && typeof radius === 'number') {
+      results = results.filter(j => j.distance <= radius + 1); // Allow slight leeway
+    }
+
+    if (minWage && typeof minWage === 'number') {
+      results = results.filter(j => j.dailyWage >= minWage);
+    }
+
+    // Sort by nearest distance first
+    results.sort((a, b) => a.distance - b.distance);
+
+    return results;
+  },
+
+  async getJobById(id) {
+    try {
+      const response = await api.get(`/jobs/${id}`, { timeout: 2000 });
+      if (response?.data?.job) return response.data.job;
+    } catch (e) {
+      // fallback
+    }
+    return sampleJobs.find(j => j.id === id) || null;
+  }
+};

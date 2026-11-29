@@ -1,0 +1,261 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import {
+  Mic,
+  SlidersHorizontal,
+  Volume2,
+  RefreshCw,
+  MapPin,
+  Sparkles,
+  ArrowUpDown,
+  SearchX
+} from 'lucide-react';
+import JobCard from '../components/jobs/JobCard';
+import TTSButton from '../components/voice/TTSButton';
+import { jobService } from '../services/jobService';
+import { useWorker } from '../context/WorkerContext';
+import { speakText, stopSpeech } from '../services/voiceService';
+import { useVoice } from '../hooks/useVoice';
+import { parseSpokenQuery } from '../services/intentService';
+
+/**
+ * Screen 3: Job Search Results
+ * Shows matching job listings with prominent wage info,
+ * reads results aloud in Hindi, and allows voice refinement (e.g. "Sirf 700 se zyada").
+ */
+export default function JobResults() {
+  const navigate = useNavigate();
+  const { activeVoiceSearch, setActiveVoiceSearch, language } = useWorker();
+  const isHi = language === 'hi-IN';
+
+  const [jobs, setJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [filterMinWage, setFilterMinWage] = useState(activeVoiceSearch.minWage || null);
+  const [isRefiningVoice, setIsRefiningVoice] = useState(false);
+
+  const { isListening, transcript, startListening, stopListening, setTranscript } = useVoice(language);
+
+  // Load jobs matching the search state
+  useEffect(() => {
+    let isMounted = true;
+    const fetchJobs = async () => {
+      setLoading(true);
+      const results = await jobService.getJobs({
+        skill: activeVoiceSearch.skill,
+        location: activeVoiceSearch.location,
+        radius: activeVoiceSearch.radius,
+        minWage: filterMinWage
+      });
+
+      if (isMounted) {
+        setJobs(results);
+        setLoading(false);
+
+        // Natural, complete Hindi spoken description of matching jobs
+        if (results.length > 0) {
+          const count = results.length;
+          const cityName = activeVoiceSearch.location || 'कानपुर';
+
+          let announcement = `${cityName} में आपके लिए ${count} काम मिले हैं। `;
+
+          if (count === 1) {
+            const j1 = results[0];
+            const cleanTitle = (j1.skillLabel || j1.title).replace(/\(.*?\)/g, '').replace(/[()]/g, '').trim();
+            announcement += `यह काम ${cleanTitle} का है, जिसमें ${j1.dailyWage} रुपये रोजाना दिहाड़ी मिलेगी, और यह जगह ${j1.distance} किलोमीटर दूर है।`;
+          } else if (count >= 2) {
+            const j1 = results[0];
+            const j2 = results[1];
+            const title1 = (j1.skillLabel || j1.title).replace(/\(.*?\)/g, '').replace(/[()]/g, '').trim();
+            const title2 = (j2.skillLabel || j2.title).replace(/\(.*?\)/g, '').replace(/[()]/g, '').trim();
+
+            announcement += `पहला काम ${title1} का है जिसमें ${j1.dailyWage} रुपये दिहाड़ी है, और दूसरा काम ${title2} का है जिसमें ${j2.dailyWage} रुपये रोजाना मिलेंगे।`;
+
+            if (count > 2) {
+              announcement += ` इसके अलावा ${count - 2} और काम भी उपलब्ध हैं।`;
+            }
+          }
+
+          console.log('[KaamKhojo TTS]', announcement);
+          // Small delay so page transition completes and speech engine is unblocked
+          setTimeout(() => {
+            speakText(announcement, language);
+          }, 350);
+        } else {
+          setTimeout(() => {
+            speakText('माफ कीजिए, इस खोज के लिए अभी कोई काम नहीं मिला। कृपया दूरी बढ़ाकर या दूसरा हुनर बोलकर खोजें।', language);
+          }, 350);
+        }
+      }
+    };
+
+    fetchJobs();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeVoiceSearch.skill, activeVoiceSearch.location, activeVoiceSearch.radius, filterMinWage]);
+
+  // Handle voice refinement command (e.g. "Sirf ₹700 se zyada wali jobs dikhao")
+  useEffect(() => {
+    if (transcript && isListening) {
+      stopListening();
+      const parsed = parseSpokenQuery(transcript, language);
+      if (parsed.minWage) {
+        setFilterMinWage(parsed.minWage);
+        speakText(`सिर्फ ${parsed.minWage} रुपये से ज्यादा की नौकरियां दिखा रहे हैं।`, language);
+      } else if (parsed.skill || parsed.location) {
+        setActiveVoiceSearch(prev => ({
+          ...prev,
+          skill: parsed.skill || prev.skill,
+          skillLabel: parsed.skillLabel || prev.skillLabel,
+          location: parsed.location || prev.location
+        }));
+      }
+      setIsRefiningVoice(false);
+    }
+  }, [transcript]);
+
+  const toggleVoiceRefine = () => {
+    if (isRefiningVoice) {
+      stopListening();
+      setIsRefiningVoice(false);
+    } else {
+      setIsRefiningVoice(true);
+      startListening();
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Search Header & Active Criteria */}
+      <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle">
+        <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-secondary" />
+            <h1 className="text-sm font-bold text-brandCharcoal font-hindi">
+              {isHi ? 'मिले हुए काम (Matching Jobs)' : 'Matching Jobs'}
+            </h1>
+          </div>
+          <span className="text-xs font-bold text-primary bg-primary/10 px-2 py-0.5 rounded-full">
+            {jobs.length} {isHi ? 'काम उपलब्ध' : 'Available'}
+          </span>
+        </div>
+
+        {/* Search tags pills */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          {activeVoiceSearch.skill && (
+            <span className="text-xs font-semibold bg-brandBg border border-brandBorder text-brandCharcoal px-2.5 py-1 rounded-full">
+              हुनर: {activeVoiceSearch.skillLabel || activeVoiceSearch.skill}
+            </span>
+          )}
+          {activeVoiceSearch.location && (
+            <span className="text-xs font-semibold bg-brandBg border border-brandBorder text-brandCharcoal px-2.5 py-1 rounded-full flex items-center gap-1">
+              <MapPin className="w-3 h-3 text-primary" />
+              {activeVoiceSearch.location} ({activeVoiceSearch.radius || 5} km)
+            </span>
+          )}
+          {filterMinWage && (
+            <span className="text-xs font-semibold bg-brandAccent/60 border border-brandAccent text-primary-dark px-2.5 py-1 rounded-full">
+              न्यूनतम: ₹{filterMinWage}+
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Voice Refine Bar */}
+      <div className="bg-brandSurface border border-brandBorder rounded-2xl p-3 flex items-center justify-between shadow-subtle gap-2">
+        <div className="flex items-center gap-2 overflow-hidden">
+          <button
+            onClick={toggleVoiceRefine}
+            className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+              isRefiningVoice
+                ? 'bg-brandRed text-white animate-pulse'
+                : 'bg-primary text-white hover:bg-primary-dark'
+            }`}
+            aria-label="बोलकर फ़िल्टर करें"
+          >
+            <Mic className="w-4 h-4" />
+          </button>
+          <div className="truncate">
+            <p className="text-xs font-bold text-brandCharcoal font-hindi truncate">
+              {isRefiningVoice ? 'बोलिए... (जैसे: ₹700 से ज्यादा)' : 'बोलकर फ़िल्टर बदलें'}
+            </p>
+            <p className="text-[10px] text-brandMuted truncate">
+              उदा. "सिर्फ ₹700 से ज्यादा वाली नौकरियां दिखाओ"
+            </p>
+          </div>
+        </div>
+
+        {/* Quick wage filter buttons */}
+        <div className="flex items-center gap-1 shrink-0">
+          {[600, 750].map(wage => (
+            <button
+              key={wage}
+              onClick={() => setFilterMinWage(filterMinWage === wage ? null : wage)}
+              className={`text-[11px] font-semibold px-2 py-1 rounded-lg border transition-all ${
+                filterMinWage === wage
+                  ? 'bg-primary text-white border-primary'
+                  : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
+              }`}
+            >
+              ₹{wage}+
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Loading Skeleton */}
+      {loading && (
+        <div className="space-y-3">
+          {[1, 2, 3].map(n => (
+            <div key={n} className="bg-brandSurface border border-brandBorder rounded-2xl p-4 h-36 animate-pulse" />
+          ))}
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && jobs.length === 0 && (
+        <div className="bg-brandSurface border border-brandBorder rounded-3xl p-8 text-center space-y-4 shadow-subtle">
+          <div className="w-12 h-12 rounded-full bg-brandBg border border-brandBorder mx-auto flex items-center justify-center text-brandMuted">
+            <SearchX className="w-6 h-6" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="text-base font-bold text-brandCharcoal font-hindi">
+              कोई काम नहीं मिला
+            </h3>
+            <p className="text-xs text-brandMuted max-w-xs mx-auto">
+              आपकी खोज के अनुसार कोई नौकरी नहीं मिली। कृपया दूरी बढ़ाकर या कोई अन्य हुनर बोलकर खोजें।
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              setFilterMinWage(null);
+              setActiveVoiceSearch({
+                skill: null,
+                skillLabel: null,
+                location: 'Kanpur',
+                radius: 10,
+                minWage: null,
+                rawQuery: '',
+                confirmed: false
+              });
+            }}
+            className="px-4 py-2 bg-primary text-white text-xs font-bold rounded-full"
+          >
+            सभी उपलब्ध काम दिखाएं
+          </button>
+        </div>
+      )}
+
+      {/* Job Listings Cards */}
+      {!loading && jobs.length > 0 && (
+        <div className="space-y-3">
+          {jobs.map((job) => (
+            <JobCard key={job.id} job={job} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

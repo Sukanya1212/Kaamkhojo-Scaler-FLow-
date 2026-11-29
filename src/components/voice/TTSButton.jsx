@@ -1,0 +1,61 @@
+import React, { useState } from 'react';
+import { Volume2, VolumeX, Check, AlertCircle } from 'lucide-react';
+import { speakText, stopSpeech } from '../../services/voiceService';
+
+/**
+ * Text-to-Speech Speaker Button
+ * Allows workers with limited literacy to hear job cards, descriptions or confirmation texts aloud.
+ */
+export default function TTSButton({
+  text,
+  lang = 'hi-IN',
+  size = 'default',
+  label = 'सुनें (Listen)',
+  className = ''
+}) {
+  const [isPlaying, setIsPlaying] = useState(false);
+
+  const handleClick = (e) => {
+    e.stopPropagation(); // prevent card click
+    if (isPlaying) {
+      stopSpeech();
+      setIsPlaying(false);
+    } else {
+      setIsPlaying(true);
+      speakText(text, lang, () => {
+        setIsPlaying(false);
+      });
+    }
+  };
+
+  const isCompact = size === 'compact';
+
+  return (
+    <button
+      type="button"
+      onClick={handleClick}
+      aria-label="Text to speech"
+      className={`inline-flex items-center justify-center gap-1.5 font-medium rounded-full transition-all active:scale-95 ${
+        isPlaying
+          ? 'bg-secondary text-white ring-2 ring-secondary/30'
+          : 'bg-brandBg hover:bg-brandAccent/60 text-brandCharcoal border border-brandBorder'
+      } ${
+        isCompact
+          ? 'p-2 text-xs'
+          : 'px-3 py-1.5 text-xs'
+      } ${className}`}
+    >
+      {isPlaying ? (
+        <>
+          <VolumeX className="w-4 h-4 animate-pulse stroke-[2.2]" />
+          {!isCompact && <span>रोकें (Stop)</span>}
+        </>
+      ) : (
+        <>
+          <Volume2 className="w-4 h-4 text-primary stroke-[2.2]" />
+          {!isCompact && <span>{label}</span>}
+        </>
+      )}
+    </button>
+  );
+}

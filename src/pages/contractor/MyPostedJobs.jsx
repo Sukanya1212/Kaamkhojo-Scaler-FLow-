@@ -1,0 +1,244 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  Briefcase,
+  Users,
+  MapPin,
+  Calendar,
+  IndianRupee,
+  CheckCircle2,
+  Check,
+  PlusCircle,
+  Eye,
+  Phone,
+  Clock,
+  ArrowRight
+} from 'lucide-react';
+import TTSButton from '../../components/voice/TTSButton';
+import { useWorker } from '../../context/WorkerContext';
+import { contractorService } from '../../services/contractorService';
+
+/**
+ * Screen 6: My Posted Jobs
+ * Displays contractor job listings with statuses:
+ * - Active
+ * - Filled
+ * - Expired
+ * Allows contractors to:
+ * - View job details & worker breakdown
+ * - Mark a job as filled
+ * - View received worker applications
+ */
+export default function MyPostedJobs() {
+  const navigate = useNavigate();
+  const { language } = useWorker();
+  const isHi = language === 'hi-IN';
+
+  const [jobs, setJobs] = useState([]);
+  const [selectedJobForModal, setSelectedJobForModal] = useState(null);
+
+  useEffect(() => {
+    loadJobs();
+  }, []);
+
+  const loadJobs = () => {
+    setJobs(contractorService.getPostedJobs());
+  };
+
+  const handleMarkFilled = (jobId, e) => {
+    e.stopPropagation();
+    contractorService.markJobFilled(jobId);
+    loadJobs();
+  };
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-base font-bold text-brandCharcoal font-hindi">
+            {isHi ? 'मेरी पोस्ट की गई जॉब्स' : 'My Posted Jobs'}
+          </h1>
+          <p className="text-xs text-brandMuted">
+            {isHi ? `कुल ${jobs.length} जॉब पोस्ट की गई हैं` : `${jobs.length} jobs posted`}
+          </p>
+        </div>
+
+        <button
+          onClick={() => navigate('/contractor/create-job')}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold shadow-subtle active:scale-95 transition-transform"
+        >
+          <PlusCircle className="w-3.5 h-3.5" />
+          <span>{isHi ? 'नई जॉब पोस्ट' : 'Post Job'}</span>
+        </button>
+      </div>
+
+      {/* Jobs List */}
+      <div className="space-y-3">
+        {jobs.map((job) => {
+          const isActive = job.status === 'Active';
+          const ttsJob = `${job.title}। स्थान: ${job.location}। स्थिति: ${job.statusHi || job.status}। कुल ${job.totalWorkersRequired} वर्कर चाहिए। ${job.applicationsCount} कारीगरों ने आवेदन किया है।`;
+
+          return (
+            <div
+              key={job.id}
+              onClick={() => setSelectedJobForModal(job)}
+              className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-3 hover:border-secondary/50 cursor-pointer transition-all"
+            >
+              {/* Header: Title & Status */}
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span
+                      className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        isActive
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-gray-100 text-gray-700 border-gray-200'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-600' : 'bg-gray-500'}`} />
+                      {job.statusHi || job.status}
+                    </span>
+                    <span className="text-[11px] text-brandMuted">
+                      {job.createdAtFormatted || job.createdAt}
+                    </span>
+                  </div>
+
+                  <h3 className="text-sm font-bold text-brandCharcoal font-hindi leading-snug">
+                    {job.title}
+                  </h3>
+                </div>
+
+                <TTSButton text={ttsJob} size="compact" />
+              </div>
+
+              {/* Workers required breakdown */}
+              <div className="bg-brandBg border border-brandBorder/70 rounded-xl p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between text-xs text-brandMuted font-medium">
+                  <span className="flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-primary" />
+                    {job.location}
+                  </span>
+                  <span className="flex items-center gap-1 text-primary font-bold">
+                    <Users className="w-3.5 h-3.5" />
+                    {job.totalWorkersRequired} वर्कर चाहिए
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {job.workers.map((w, idx) => (
+                    <span
+                      key={idx}
+                      className="bg-brandSurface border border-brandBorder px-2 py-0.5 rounded-lg text-[11px] font-bold text-brandCharcoal"
+                    >
+                      {w.quantity} × {w.skill} (₹{w.dailyWage})
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Action Footer: Applications Count & Mark Filled */}
+              <div className="flex items-center justify-between pt-1 border-t border-brandBorder/50 text-xs">
+                <span className="font-semibold text-secondary flex items-center gap-1">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>{job.applicationsCount} आवेदन मिले</span>
+                </span>
+
+                <div className="flex items-center gap-2">
+                  {isActive && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleMarkFilled(job.id, e)}
+                      className="px-2.5 py-1 rounded-full bg-brandBg border border-brandBorder hover:border-secondary text-[11px] font-bold text-brandCharcoal active:scale-95"
+                    >
+                      ✓ काम पूरा हुआ मार्क करें
+                    </button>
+                  )}
+                  <span className="text-[11px] font-bold text-primary inline-flex items-center gap-0.5">
+                    विवरण <ArrowRight className="w-3 h-3" />
+                  </span>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Modal / Bottom Drawer for Job Details & Applications */}
+      {selectedJobForModal && (
+        <div
+          className="fixed inset-0 bg-black/40 z-50 flex items-end justify-center p-0 backdrop-blur-xs"
+          onClick={() => setSelectedJobForModal(null)}
+        >
+          <div
+            className="bg-brandSurface w-full max-w-md rounded-t-3xl p-5 space-y-4 max-h-[85vh] overflow-y-auto animate-in slide-in-from-bottom-5 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-1 bg-brandBorder rounded-full mx-auto -mt-1 mb-2" />
+
+            <div className="flex items-start justify-between">
+              <div>
+                <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
+                  जॉब विवरण एवं आवेदन
+                </span>
+                <h2 className="text-base font-bold text-brandCharcoal font-hindi">
+                  {selectedJobForModal.title}
+                </h2>
+              </div>
+              <button
+                onClick={() => setSelectedJobForModal(null)}
+                className="text-xs font-bold text-brandMuted hover:text-brandCharcoal p-1"
+              >
+                ✕ बंद करें
+              </button>
+            </div>
+
+            {/* Applications List */}
+            <div className="space-y-2">
+              <span className="text-xs font-bold text-brandCharcoal uppercase tracking-wider block">
+                प्राप्त आवेदन ({selectedJobForModal.applications?.length || 0}):
+              </span>
+
+              {(!selectedJobForModal.applications || selectedJobForModal.applications.length === 0) ? (
+                <div className="p-4 bg-brandBg rounded-2xl text-center text-xs text-brandMuted">
+                  अभी तक कोई नया आवेदन प्राप्त नहीं हुआ है। कारीगरों द्वारा आवेदन किए जाने पर यहाँ दिखाई देगा।
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {selectedJobForModal.applications.map((app) => (
+                    <div
+                      key={app.id}
+                      className="bg-brandBg border border-brandBorder rounded-xl p-3 flex items-center justify-between text-xs"
+                    >
+                      <div>
+                        <p className="font-bold text-brandCharcoal">{app.workerName}</p>
+                        <p className="text-[11px] text-brandMuted">
+                          {app.skill} • अनुभव: {app.experience}
+                        </p>
+                      </div>
+
+                      <a
+                        href={`tel:${app.phone}`}
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary text-white font-bold text-xs"
+                      >
+                        <Phone className="w-3 h-3" />
+                        <span>कॉल करें</span>
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              onClick={() => setSelectedJobForModal(null)}
+              className="w-full py-3 rounded-full bg-brandBg border border-brandBorder text-xs font-bold text-brandCharcoal"
+            >
+              वापस जाएं
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

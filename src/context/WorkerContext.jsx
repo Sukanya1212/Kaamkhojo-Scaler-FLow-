@@ -1,0 +1,123 @@
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { defaultWorkerProfile, sampleInitialApplications, sampleJobs } from '../data/sampleJobs';
+
+const WorkerContext = createContext(null);
+
+export const WorkerProvider = ({ children }) => {
+  // 1. Language state: 'hi-IN' (default) or 'en-IN'
+  const [language, setLanguage] = useState(() => {
+    return localStorage.getItem('kk_language') || 'hi-IN';
+  });
+
+  // App Mode: 'worker' | 'contractor'
+  const [appMode, setAppMode] = useState(() => {
+    return localStorage.getItem('kk_app_mode') || 'worker';
+  });
+
+  // 2. Worker Profile
+  const [profile, setProfile] = useState(() => {
+    const saved = localStorage.getItem('kk_worker_profile');
+    return saved ? JSON.parse(saved) : defaultWorkerProfile;
+  });
+
+  // 3. Submitted applications
+  const [applications, setApplications] = useState(() => {
+    const saved = localStorage.getItem('kk_applications');
+    return saved ? JSON.parse(saved) : sampleInitialApplications;
+  });
+
+  // 4. Current voice search query / parsed filter state
+  const [activeVoiceSearch, setActiveVoiceSearch] = useState({
+    skill: null,
+    skillLabel: null,
+    location: null,
+    radius: null,
+    minWage: null,
+    rawQuery: '',
+    confirmed: false
+  });
+
+  // 5. Toast / audio announcement state
+  const [feedbackMessage, setFeedbackMessage] = useState(null);
+
+  useEffect(() => {
+    localStorage.setItem('kk_language', language);
+  }, [language]);
+
+  useEffect(() => {
+    localStorage.setItem('kk_app_mode', appMode);
+  }, [appMode]);
+
+  useEffect(() => {
+    localStorage.setItem('kk_worker_profile', JSON.stringify(profile));
+  }, [profile]);
+
+  useEffect(() => {
+    localStorage.setItem('kk_applications', JSON.stringify(applications));
+  }, [applications]);
+
+  // Apply for a job
+  const applyForJob = (job) => {
+    // Check if already applied
+    const existing = applications.find(app => app.jobId === job.id);
+    if (existing) {
+      return { success: false, alreadyApplied: true, application: existing };
+    }
+
+    const newApplication = {
+      id: `app-${Date.now()}`,
+      jobId: job.id,
+      jobTitle: job.title,
+      contractorName: job.contractor.name,
+      location: job.location,
+      dailyWage: job.dailyWage,
+      appliedDate: new Date().toISOString().split('T')[0],
+      appliedDateFormatted: 'अभी-अभी (Just now)',
+      status: 'Applied',
+      statusHi: 'आवेदन भेजा गया (Applied)',
+      statusDesc: 'आपका आवेदन ठेकेदार को भेज दिया गया है। वे जल्द ही आपसे संपर्क करेंगे।',
+      siteContact: job.contractor.phone
+    };
+
+    setApplications(prev => [newApplication, ...prev]);
+    return { success: true, application: newApplication };
+  };
+
+  const updateProfile = (updatedFields) => {
+    setProfile(prev => ({ ...prev, ...updatedFields }));
+  };
+
+  const hasApplied = (jobId) => {
+    return applications.some(app => app.jobId === jobId);
+  };
+
+  return (
+    <WorkerContext.Provider
+      value={{
+        language,
+        setLanguage,
+        appMode,
+        setAppMode,
+        profile,
+        updateProfile,
+        applications,
+        applyForJob,
+        hasApplied,
+        activeVoiceSearch,
+        setActiveVoiceSearch,
+        feedbackMessage,
+        setFeedbackMessage
+      }}
+    >
+      {children}
+    </WorkerContext.Provider>
+  );
+};
+
+export const useWorker = () => {
+  const context = useContext(WorkerContext);
+  if (!context) {
+    throw new Error('useWorker must be used within a WorkerProvider');
+  }
+  return context;
+};
