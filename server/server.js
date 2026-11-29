@@ -18,7 +18,146 @@ app.use(express.json());
 
 // In-Memory store fallback if MongoDB Atlas is not yet reachable or wrong credentials
 let isDbConnected = false;
-let memoryJobs = [];
+
+const defaultSeedJobs = [
+  {
+    _id: "seed-job-1",
+    id: "seed-job-1",
+    title: "Rajmistri Required (राजमिस्त्री)",
+    skill: "rajmistri",
+    skillLabel: "राजमिस्त्री (Mason)",
+    location: "Kalyanpur, Kanpur",
+    city: "Kanpur",
+    distance: 2.1,
+    dailyWage: 800,
+    workersRequired: 2,
+    workStarts: "Tomorrow (कल से)",
+    paymentTerms: "Daily Cash (रोजाना नकद)",
+    duration: "15 Days (15 दिन)",
+    status: "Active",
+    contractor: {
+      name: "Ramesh Sharma Contractor",
+      rating: 4.8,
+      verified: true,
+      phone: "+91 98765 43210",
+      totalHires: 140
+    },
+    workDescription: "Residential 2-storey house brickwork and plastering. Standard 8-hour shift. Tea and lunch break provided.",
+    workDescriptionHi: "2 मंजिला मकान की ईंट की जुड़ाई और प्लास्टर का काम। 8 घंटे की ड्यूटी। चाय का ब्रेक मिलेगा।",
+    address: "Plot 42, Awas Vikas, Kalyanpur, Kanpur",
+    tags: ["Daily Payment", "Urgent", "Tea Included"]
+  },
+  {
+    _id: "seed-job-2",
+    id: "seed-job-2",
+    title: "Construction Labour (मजदूर / बेलदार)",
+    skill: "labour",
+    skillLabel: "मजदूर (Labour)",
+    location: "Swaroop Nagar, Kanpur",
+    city: "Kanpur",
+    distance: 3.4,
+    dailyWage: 550,
+    workersRequired: 5,
+    workStarts: "Today (आज से शुरू)",
+    paymentTerms: "Daily (रोजाना भुगतान)",
+    duration: "7 Days (7 दिन)",
+    status: "Active",
+    contractor: {
+      name: "Gupta Construction Agency",
+      rating: 4.6,
+      verified: true,
+      phone: "+91 98123 45678",
+      totalHires: 320
+    },
+    workDescription: "Shifting bricks, sand mixing, and assisting master mason on site. Immediate joining today morning.",
+    workDescriptionHi: "ईंट, मौरंग और सीमेंट का मसाला मिलाना और मिस्त्री का हाथ बंटाना। आज सुबह से ही काम शुरू।",
+    address: "Near Medical College Road, Swaroop Nagar, Kanpur",
+    tags: ["Immediate Start", "Daily Cash"]
+  },
+  {
+    _id: "seed-job-3",
+    id: "seed-job-3",
+    title: "House Electrician (इलेक्ट्रीशियन)",
+    skill: "electrician",
+    skillLabel: "इलेक्ट्रीशियन (Electrician)",
+    location: "Civil Lines, Kanpur",
+    city: "Kanpur",
+    distance: 4.8,
+    dailyWage: 850,
+    workersRequired: 2,
+    workStarts: "Tomorrow (कल से)",
+    paymentTerms: "Daily (रोजाना)",
+    duration: "4 Days (4 दिन)",
+    status: "Active",
+    contractor: {
+      name: "Sunil Electrical Works",
+      rating: 4.7,
+      verified: true,
+      phone: "+91 97890 12345",
+      totalHires: 95
+    },
+    workDescription: "Conduit piping wiring, switch board fitting and MCB installation for new showroom.",
+    workDescriptionHi: "शोरूम में वायरिंग, स्विच बोर्ड फिटिंग और एमसीबी बॉक्स लगाने का काम।",
+    address: "Mall Road Near Z Square, Civil Lines, Kanpur",
+    tags: ["Skilled", "Commercial Site"]
+  },
+  {
+    _id: "seed-job-4",
+    id: "seed-job-4",
+    title: "Plumber / Pipefitter (प्लंबर)",
+    skill: "plumber",
+    skillLabel: "प्लंबर (Plumber)",
+    location: "Govind Nagar, Kanpur",
+    city: "Kanpur",
+    distance: 3.2,
+    dailyWage: 750,
+    workersRequired: 1,
+    workStarts: "Tomorrow (कल से)",
+    paymentTerms: "Daily Cash",
+    duration: "3 Days",
+    status: "Active",
+    contractor: {
+      name: "Verma Sanitary & Fitting",
+      rating: 4.5,
+      verified: true,
+      phone: "+91 98321 65432",
+      totalHires: 80
+    },
+    workDescription: "CPVC water line connection, sanitary tank fitting, and bathroom pipeline testing.",
+    workDescriptionHi: "बाथरूम में पानी की पाइपलाइन और टंकी फिटिंग का काम।",
+    address: "Block 7, Govind Nagar, Kanpur",
+    tags: ["Verified", "Cash Daily"]
+  },
+  {
+    _id: "seed-job-5",
+    id: "seed-job-5",
+    title: "Wall Painter (पेंटर)",
+    skill: "painter",
+    skillLabel: "पेंटर (Painter)",
+    location: "Kakadeo, Kanpur",
+    city: "Kanpur",
+    distance: 2.7,
+    dailyWage: 700,
+    workersRequired: 3,
+    workStarts: "Today (आज से)",
+    paymentTerms: "Weekly / Daily",
+    duration: "10 Days",
+    status: "Active",
+    contractor: {
+      name: "Apex Painting Services",
+      rating: 4.9,
+      verified: true,
+      phone: "+91 98456 78901",
+      totalHires: 210
+    },
+    workDescription: "Putty application, primer coating, and royal emulsion interior painting.",
+    workDescriptionHi: "दीवारों पर पुट्टी, प्राइमर और प्लास्टिक पेंट करने का काम।",
+    address: "Coaching Hub Road, Kakadeo, Kanpur",
+    tags: ["Immediate Start", "Urgent"]
+  }
+];
+
+let memoryJobs = [...defaultSeedJobs];
 let memoryApplications = [];
 let memoryProfiles = [];
 

@@ -20,7 +20,7 @@ export const jobService = {
       if (minWage) params.minWage = minWage;
 
       const response = await api.get('/jobs', { params, timeout: 2000 });
-      if (response?.data?.jobs) {
+      if (response?.data?.jobs && (response.data.jobs.length > 0 || skill || location || radius || minWage)) {
         return response.data.jobs;
       }
     } catch (err) {

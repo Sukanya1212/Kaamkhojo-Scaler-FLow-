@@ -1,0 +1,35 @@
+version: '3.8'
+
+services:
+  # Frontend Client (React Vite application)
+  # Accessible in browser at: http://localhost:3000
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: kaamkhojo-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - VITE_API_URL=http://localhost:5000/api
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Backend API Server (Node.js Express)
+  # Accessible in browser/curl at: http://localhost:5000/api/health
+  backend:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: kaamkhojo-backend
+    ports:
+      - "5000:5000"
+    environment:
+      - PORT=5000
+      - NODE_ENV=production
+      # MONGODB_URI is optional. If not provided, backend automatically
+      # runs with the built-in resilient in-memory database store.
+      - MONGODB_URI=${MONGODB_URI:-}
+    restart: unless-stopped
