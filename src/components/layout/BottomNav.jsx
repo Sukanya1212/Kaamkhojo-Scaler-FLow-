@@ -10,6 +10,13 @@ export default function BottomNav() {
   const isHi = language === 'hi-IN';
   const isContractor = appMode === 'contractor' || location.pathname.startsWith('/contractor');
 
+  // Contractor pending applications count for notification badge
+  const pendingContractorApps = isContractor
+    ? (contractorService.getReceivedApplications() || []).filter(a => a.status === 'Pending').length
+    : 0;
+
+  const contractorProfile = isContractor ? contractorService.getContractorProfile() : null;
+
   // Contractor-specific nav items
   const contractorNavItems = [
     {
@@ -30,7 +37,15 @@ export default function BottomNav() {
     {
       to: '/contractor/applications',
       label: isHi ? 'आवेदन' : 'Applications',
-      icon: Users
+      icon: Users,
+      badge: pendingContractorApps > 0 ? pendingContractorApps : null
+    },
+    {
+      to: '/contractor/profile',
+      label: contractorProfile?.name ? contractorProfile.name.trim().split(' ')[0] : (isHi ? 'प्रोफ़ाइल' : 'Profile'),
+      icon: User,
+      isAvatar: Boolean(contractorProfile?.name),
+      avatarChar: contractorProfile?.name ? contractorProfile.name.trim().charAt(0) : null
     }
   ];
 

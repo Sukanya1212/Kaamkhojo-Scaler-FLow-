@@ -11,12 +11,18 @@ import {
   Calendar,
   Volume2,
   CheckCircle2,
-  Clock
+  Clock,
+  Mic,
+  Edit3,
+  ShieldCheck,
+  LogOut,
+  UserCheck
 } from 'lucide-react';
 import MicButton from '../../components/voice/MicButton';
 import TTSButton from '../../components/voice/TTSButton';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
+import ContractorProfileModal from '../../components/contractor/ContractorProfileModal';
 import { defaultContractorProfile } from '../../data/sampleContractorJobs';
 
 export default function ContractorDashboard() {
@@ -25,6 +31,9 @@ export default function ContractorDashboard() {
   const isHi = language === 'hi-IN';
 
   const [jobs, setJobs] = useState([]);
+  const [contractorProfile, setContractorProfile] = useState(() => contractorService.getContractorProfile());
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [pendingMode, setPendingMode] = useState('voice');
 
   useEffect(() => {
     setJobs(contractorService.getPostedJobs());
@@ -49,58 +58,145 @@ export default function ContractorDashboard() {
     }
   ];
 
-  const handleMicClick = () => {
-    navigate('/contractor/create-job');
+  const handlePostJobClick = (chosenMode) => {
+    setPendingMode(chosenMode);
+    if (!contractorService.getContractorProfile()) {
+      setShowProfileModal(true);
+    } else {
+      navigate('/contractor/create-job', { state: { mode: chosenMode } });
+    }
   };
 
   const handleExampleClick = (query) => {
-    navigate('/contractor/create-job', { state: { prefilledQuery: query } });
+    if (!contractorService.getContractorProfile()) {
+      setPendingMode('voice');
+      setShowProfileModal(true);
+    } else {
+      navigate('/contractor/create-job', { state: { prefilledQuery: query, mode: 'voice' } });
+    }
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-12">
       {/* 1. Header Greeting Section */}
       <section className="bg-brandSurface border border-brandBorder rounded-3xl p-5 shadow-subtle relative overflow-hidden">
-        <div className="relative z-10">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary/15 text-secondary-dark text-xs font-bold mb-2.5">
-            <HardHat className="w-3.5 h-3.5 text-secondary" />
-            <span>{isHi ? 'ठेकेदार पोर्टल' : 'Contractor Mode'}</span>
+        <div className="relative z-10 space-y-2">
+          <div className="flex items-center justify-between">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary/15 text-secondary-dark text-xs font-bold">
+              <HardHat className="w-3.5 h-3.5 text-secondary" />
+              <span>{isHi ? 'ठेकेदार पोर्टल' : 'Contractor Mode'}</span>
+            </div>
+
+            {contractorProfile ? (
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-brandCharcoal flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5 text-secondary" />
+                  {contractorProfile.name}
+                </span>
+                <button
+                  onClick={() => {
+                    contractorService.logoutContractor();
+                    setContractorProfile(null);
+                  }}
+                  title={isHi ? "लॉगआउट" : "Logout"}
+                  className="p-1 rounded-full text-brandMuted hover:text-brandRed"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowProfileModal(true)}
+                className="text-xs font-bold text-secondary hover:underline flex items-center gap-1"
+              >
+                <UserCheck className="w-3.5 h-3.5" />
+                <span>{isHi ? 'प्रोफ़ाइल बनाएं / लॉगिन' : 'Create Profile'}</span>
+              </button>
+            )}
           </div>
 
           <h1 className="text-xl font-bold text-brandCharcoal leading-tight font-hindi">
             {isHi ? 'नमस्ते! आज कितने workers चाहिए?' : 'Namaste! How many workers do you need?'}
           </h1>
 
-          <p className="text-xs text-brandMuted mt-1 leading-relaxed">
+          <p className="text-xs text-brandMuted leading-relaxed">
             {isHi
-              ? 'बिना फॉर्म भरे, बस बोलकर अपनी साइट के लिए तुरंत राजमिस्त्री और मजदूर खोजें।'
-              : 'Post your site requirements simply by speaking in Hindi or English.'}
+              ? 'बिना परेशानी के, बोलकर या फ़ॉर्म भरकर अपनी साइट के लिए तुरंत कारीगर खोजें।'
+              : 'Post your site requirements simply by speaking or filling a quick form.'}
           </p>
+
+          {!contractorProfile && (
+            <div className="pt-2">
+              <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-3 flex items-center justify-between text-xs">
+                <div className="flex items-center gap-2">
+                  <HardHat className="w-4 h-4 text-amber-700 shrink-0" />
+                  <span>{isHi ? 'जॉब पोस्ट करने के लिए ठेकेदार प्रोफ़ाइल आवश्यक है' : 'Contractor profile required to post jobs'}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(true)}
+                  className="px-3 py-1 rounded-full bg-secondary hover:bg-secondary-dark text-white font-bold text-[11px] shadow-xs active:scale-95 transition-all"
+                >
+                  {isHi ? 'बनाएं' : 'Create'}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="absolute -right-8 -bottom-8 w-28 h-28 rounded-full bg-secondary/10 pointer-events-none" />
       </section>
 
-      {/* 2. Hero Circular Microphone Action Card */}
-      <section className="bg-brandSurface border border-brandBorder rounded-3xl p-6 shadow-card flex flex-col items-center text-center">
-        <p className="text-sm font-bold text-brandCharcoal mb-1 font-hindi">
-          {isHi ? 'बोलकर जॉब पोस्ट करें' : 'Speak to Post a Job'}
-        </p>
-        <p className="text-xs text-brandMuted mb-5">
-          {isHi ? 'माइक दबाएं और बताएं: कितने मजदूर या मिस्त्री चाहिए' : 'Tap the mic and state required workers, wage & city'}
-        </p>
+      {/* 2. Job Posting 2 Options: Voice Mode vs Manual Form */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-sm font-bold text-brandCharcoal font-hindi">
+            {isHi ? 'जॉब पोस्ट करने का तरीका चुनें' : 'Choose How to Post Job'}
+          </h2>
+          <span className="text-[11px] font-bold text-secondary">
+            {isHi ? '2 आसान विकल्प' : '2 Simple Options'}
+          </span>
+        </div>
 
-        {/* Circular Hero Mic */}
-        <MicButton
-          size="large"
-          isListening={false}
-          onClick={handleMicClick}
-          label={isHi ? 'माइक दबाएं और बोलें' : 'Tap Mic to Speak'}
-        />
+        <div className="grid grid-cols-2 gap-3">
+          {/* Option 1: बोलकर पोस्ट करें (Voice Mode) */}
+          <button
+            type="button"
+            onClick={() => handlePostJobClick('voice')}
+            className="bg-brandSurface hover:bg-[#F2F6F1] border-2 border-primary/25 hover:border-primary rounded-3xl p-5 text-center shadow-card flex flex-col items-center justify-center space-y-2.5 active:scale-[0.98] transition-all group"
+          >
+            <div className="w-14 h-14 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center text-primary group-hover:scale-110 group-hover:bg-primary group-hover:text-white transition-all shadow-xs">
+              <Mic className="w-7 h-7 stroke-[2.2]" />
+            </div>
+            <div>
+              <span className="text-sm font-bold text-brandCharcoal font-hindi block group-hover:text-primary">
+                {isHi ? 'बोलकर पोस्ट करें' : 'Voice Mode'}
+              </span>
+              <span className="text-[10px] text-brandMuted font-medium block mt-0.5">
+                {isHi ? 'माइक दबाकर बोलें' : 'Tap & speak requirement'}
+              </span>
+            </div>
+          </button>
 
-        <div className="mt-4 inline-flex items-center gap-2 bg-brandBg border border-brandBorder px-3 py-1.5 rounded-full text-[11px] text-brandMuted">
-          <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />
-          <span>{isHi ? 'मजदूर, मिस्त्री, इलेक्ट्रीशियन सब बोलें' : 'Handles multiple worker categories at once'}</span>
+          {/* Option 2: फ़ॉर्म भरकर पोस्ट करें (Manual Form Mode) */}
+          <button
+            type="button"
+            onClick={() => handlePostJobClick('manual')}
+            className="bg-brandSurface hover:bg-[#F2F6F1] border-2 border-secondary/25 hover:border-secondary rounded-3xl p-5 text-center shadow-card flex flex-col items-center justify-center space-y-2.5 active:scale-[0.98] transition-all group"
+          >
+            <div className="w-14 h-14 rounded-full bg-secondary/15 border border-secondary/20 flex items-center justify-center text-secondary group-hover:scale-110 group-hover:bg-secondary group-hover:text-white transition-all shadow-xs">
+              <Edit3 className="w-6 h-6 stroke-[2.2]" />
+            </div>
+            <div>
+              <span className="text-sm font-bold text-brandCharcoal font-hindi block group-hover:text-secondary-dark">
+                {isHi ? 'फ़ॉर्म भरकर पोस्ट करें' : 'Manual Form'}
+              </span>
+              <span className="text-[10px] text-brandMuted font-medium block mt-0.5">
+                {isHi ? 'खुद जानकारी भरें' : 'Select trade & wages'}
+              </span>
+            </div>
+          </button>
         </div>
       </section>
 
@@ -214,6 +310,17 @@ export default function ContractorDashboard() {
           ))}
         </div>
       </section>
+
+      {/* Contractor Profile Required Gating Modal */}
+      <ContractorProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        onProfileSuccess={(newProfile) => {
+          setContractorProfile(newProfile);
+          setShowProfileModal(false);
+          navigate('/contractor/create-job', { state: { mode: pendingMode || 'voice' } });
+        }}
+      />
     </div>
   );
 }

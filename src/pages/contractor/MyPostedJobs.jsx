@@ -141,7 +141,9 @@ export default function MyPostedJobs() {
               <div className="flex items-center justify-between pt-1 border-t border-brandBorder/50 text-xs">
                 <span className="font-semibold text-secondary flex items-center gap-1">
                   <Users className="w-3.5 h-3.5" />
-                  <span>{job.applicationsCount} आवेदन मिले</span>
+                  <span>
+                    {job.applications?.length || job.applicationsCount || 0} {isHi ? 'आवेदन मिले' : 'Applications'}
+                  </span>
                 </span>
 
                 <div className="flex items-center gap-2">
@@ -196,12 +198,14 @@ export default function MyPostedJobs() {
             {/* Applications List */}
             <div className="space-y-2">
               <span className="text-xs font-bold text-brandCharcoal uppercase tracking-wider block">
-                प्राप्त आवेदन ({selectedJobForModal.applications?.length || 0}):
+                {isHi ? 'प्राप्त आवेदन' : 'Received Applications'} ({selectedJobForModal.applications?.length || 0}):
               </span>
 
               {(!selectedJobForModal.applications || selectedJobForModal.applications.length === 0) ? (
                 <div className="p-4 bg-brandBg rounded-2xl text-center text-xs text-brandMuted">
-                  अभी तक कोई नया आवेदन प्राप्त नहीं हुआ है। कारीगरों द्वारा आवेदन किए जाने पर यहाँ दिखाई देगा।
+                  {isHi
+                    ? 'अभी तक कोई नया आवेदन प्राप्त नहीं हुआ है। कारीगरों द्वारा आवेदन किए जाने पर यहाँ दिखाई देगा।'
+                    : 'No applications received yet for this job.'}
                 </div>
               ) : (
                 <div className="space-y-2">
@@ -211,18 +215,27 @@ export default function MyPostedJobs() {
                       className="bg-brandBg border border-brandBorder rounded-xl p-3 flex items-center justify-between text-xs"
                     >
                       <div>
-                        <p className="font-bold text-brandCharcoal">{app.workerName}</p>
-                        <p className="text-[11px] text-brandMuted">
-                          {app.skill} • अनुभव: {app.experience}
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-bold text-brandCharcoal">{app.workerName}</p>
+                          <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md ${
+                            app.status === 'Accepted'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-amber-50 text-amber-700'
+                          }`}>
+                            {app.status === 'Accepted' ? (isHi ? 'स्वीकृत' : 'Accepted') : (isHi ? 'प्रतीक्षारत' : 'Pending')}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-brandMuted mt-0.5">
+                          {app.skill} • अनुभव: {app.experience} • {app.appliedAt}
                         </p>
                       </div>
 
                       <a
                         href={`tel:${app.phone}`}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary text-white font-bold text-xs"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs shrink-0 active:scale-95 transition-all"
                       >
                         <Phone className="w-3 h-3" />
-                        <span>कॉल करें</span>
+                        <span>{isHi ? 'कॉल करें' : 'Call'}</span>
                       </a>
                     </div>
                   ))}

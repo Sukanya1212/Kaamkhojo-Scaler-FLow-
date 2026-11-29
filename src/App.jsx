@@ -15,6 +15,8 @@ import VoiceJobCreation from './pages/contractor/VoiceJobCreation';
 import JobPreview from './pages/contractor/JobPreview';
 import JobPublishedSuccess from './pages/contractor/JobPublishedSuccess';
 import MyPostedJobs from './pages/contractor/MyPostedJobs';
+import ContractorApplications from './pages/contractor/ContractorApplications';
+import ContractorProfile from './pages/contractor/ContractorProfile';
 
 export default function App() {
   return (
@@ -35,7 +37,8 @@ export default function App() {
         <Route path="/contractor/preview-job" element={<JobPreview />} />
         <Route path="/contractor/published-success" element={<JobPublishedSuccess />} />
         <Route path="/contractor/my-jobs" element={<MyPostedJobs />} />
-        <Route path="/contractor/applications" element={<MyPostedJobs />} />
+        <Route path="/contractor/applications" element={<ContractorApplications />} />
+        <Route path="/contractor/profile" element={<ContractorProfile />} />
 
         {/* Catch-all redirect */}
         <Route path="*" element={<Navigate to="/" replace />} />

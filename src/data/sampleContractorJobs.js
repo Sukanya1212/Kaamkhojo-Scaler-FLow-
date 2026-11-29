@@ -75,6 +75,42 @@ export const sampleContractorJobs = [
         experience: "4 साल",
         status: "Pending",
         appliedAt: "कल"
+      },
+      {
+        id: "app-c-4",
+        workerName: "Amit Chaurasia",
+        skill: "Rajmistri",
+        phone: "+91 98333 44556",
+        experience: "6 साल",
+        status: "Pending",
+        appliedAt: "1 दिन पहले"
+      },
+      {
+        id: "app-c-5",
+        workerName: "Sonu Singh",
+        skill: "Labour",
+        phone: "+91 98444 55667",
+        experience: "2 साल",
+        status: "Pending",
+        appliedAt: "1 दिन पहले"
+      },
+      {
+        id: "app-c-6",
+        workerName: "Manoj Kushwaha",
+        skill: "Labour",
+        phone: "+91 98555 66778",
+        experience: "5 साल",
+        status: "Pending",
+        appliedAt: "2 दिन पहले"
+      },
+      {
+        id: "app-c-7",
+        workerName: "Rajesh Prajapati",
+        skill: "Rajmistri",
+        phone: "+91 98666 77889",
+        experience: "7 साल",
+        status: "Accepted",
+        appliedAt: "2 दिन पहले"
       }
     ]
   },
@@ -109,13 +145,40 @@ export const sampleContractorJobs = [
     workDescriptionHi: "शोरूम में वायरिंग और एमसीबी बॉक्स लगाने का काम।",
     applications: [
       {
-        id: "app-c-4",
+        id: "app-c-8",
         workerName: "Mohan Lal",
         skill: "Electrician",
         phone: "+91 97777 88899",
         experience: "5 साल",
         status: "Pending",
         appliedAt: "1 दिन पहले"
+      },
+      {
+        id: "app-c-9",
+        workerName: "Vikas Sharma",
+        skill: "Electrician",
+        phone: "+91 97111 22334",
+        experience: "4 साल",
+        status: "Pending",
+        appliedAt: "1 दिन पहले"
+      },
+      {
+        id: "app-c-10",
+        workerName: "Sunil Kumar",
+        skill: "Electrician",
+        phone: "+91 97222 33445",
+        experience: "6 साल",
+        status: "Accepted",
+        appliedAt: "2 दिन पहले"
+      },
+      {
+        id: "app-c-11",
+        workerName: "Pradeep Maurya",
+        skill: "Electrician",
+        phone: "+91 97333 44556",
+        experience: "3 साल",
+        status: "Pending",
+        appliedAt: "2 दिन पहले"
       }
     ]
   },

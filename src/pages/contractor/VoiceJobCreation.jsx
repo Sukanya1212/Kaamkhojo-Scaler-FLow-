@@ -12,13 +12,18 @@ import {
   MapPin,
   Calendar,
   IndianRupee,
-  Mic
+  Mic,
+  Edit3,
+  FileText
 } from 'lucide-react';
 import MicButton from '../../components/voice/MicButton';
 import SoundWaves from '../../components/voice/SoundWaves';
 import { useVoice } from '../../hooks/useVoice';
 import { parseContractorQuery } from '../../services/contractorIntentService';
 import { useWorker } from '../../context/WorkerContext';
+import ManualJobForm from '../../components/contractor/ManualJobForm';
+import ContractorProfileModal from '../../components/contractor/ContractorProfileModal';
+import { contractorService } from '../../services/contractorService';
 
 /**
  * Screen 2: Voice Job Creation & Requirement Extraction
@@ -49,17 +54,27 @@ export default function VoiceJobCreation() {
   const [manualText, setManualText] = useState('');
   const [showManual, setShowManual] = useState(!isSupported);
 
+  // Profile Gating State
+  const [contractorProfile, setContractorProfile] = useState(() => contractorService.getContractorProfile());
+  const [showProfileModal, setShowProfileModal] = useState(!contractorService.getContractorProfile());
+
+  // 2 Options: 'voice' | 'manual'
+  const [mode, setMode] = useState(location.state?.mode || 'voice');
+
   useEffect(() => {
-    if (location.state?.prefilledQuery) {
-      handleProcessSpeech(location.state.prefilledQuery);
-    } else {
-      handleStartListening();
+    // If profile exists and mode is voice, start voice process
+    if (contractorService.getContractorProfile()) {
+      if (location.state?.prefilledQuery) {
+        handleProcessSpeech(location.state.prefilledQuery);
+      } else if (mode === 'voice') {
+        handleStartListening();
+      }
     }
 
     return () => {
       cancelSpeech();
     };
-  }, []);
+  }, [mode]);
 
   const handleStartListening = () => {
     setPhase('listening');
@@ -131,7 +146,7 @@ export default function VoiceJobCreation() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-12">
       {/* Top back button */}
       <div className="flex items-center justify-between">
         <button
@@ -145,16 +160,59 @@ export default function VoiceJobCreation() {
           <span>{isHi ? 'वापस' : 'Back'}</span>
         </button>
 
+        {mode === 'voice' && (
+          <button
+            onClick={() => setShowManual(!showManual)}
+            className="text-[11px] font-medium text-brandMuted underline"
+          >
+            {showManual ? 'आवाज से बोलें' : 'टाइप करके टेस्ट करें'}
+          </button>
+        )}
+      </div>
+
+      {/* 2 Options Tab: Voice vs Manual Form */}
+      <div className="flex items-center gap-1.5 p-1 bg-brandBg rounded-2xl border border-brandBorder/80">
         <button
-          onClick={() => setShowManual(!showManual)}
-          className="text-[11px] font-medium text-brandMuted underline"
+          type="button"
+          onClick={() => {
+            setMode('voice');
+            handleStartListening();
+          }}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            mode === 'voice'
+              ? 'bg-primary text-white shadow-xs'
+              : 'text-brandMuted hover:text-brandCharcoal hover:bg-brandSurface'
+          }`}
         >
-          {showManual ? 'आवाज से बोलें' : 'टाइप करके टेस्ट करें'}
+          <Mic className="w-3.5 h-3.5" />
+          <span>{isHi ? 'बोलकर पोस्ट करें' : 'Voice Mode'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setMode('manual');
+            stopListening();
+            cancelSpeech();
+          }}
+          className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            mode === 'manual'
+              ? 'bg-secondary text-white shadow-xs'
+              : 'text-brandMuted hover:text-brandCharcoal hover:bg-brandSurface'
+          }`}
+        >
+          <Edit3 className="w-3.5 h-3.5" />
+          <span>{isHi ? 'फ़ॉर्म भरकर पोस्ट करें' : 'Manual Form'}</span>
         </button>
       </div>
 
-      {/* Voice Card */}
-      <div className="bg-brandSurface border border-brandBorder rounded-3xl p-6 shadow-card flex flex-col items-center text-center min-h-[390px] justify-between relative overflow-hidden">
+      {/* Render based on Mode: Manual Form vs Voice Card */}
+      {mode === 'manual' ? (
+        <ManualJobForm />
+      ) : (
+        <>
+          {/* Voice Card */}
+          <div className="bg-brandSurface border border-brandBorder rounded-3xl p-6 shadow-card flex flex-col items-center text-center min-h-[390px] justify-between relative overflow-hidden">
         {/* Phase: Listening */}
         {phase === 'listening' && (
           <div className="flex-1 flex flex-col items-center justify-center space-y-4 w-full">
@@ -373,6 +431,27 @@ export default function VoiceJobCreation() {
           </button>
         </form>
       )}
+      </>
+      )}
+
+      {/* Contractor Profile Required Gating Modal */}
+      <ContractorProfileModal
+        isOpen={showProfileModal}
+        onClose={() => {
+          if (!contractorService.getContractorProfile()) {
+            navigate('/contractor');
+          } else {
+            setShowProfileModal(false);
+          }
+        }}
+        onProfileSuccess={(newProfile) => {
+          setContractorProfile(newProfile);
+          setShowProfileModal(false);
+          if (mode === 'voice') {
+            handleStartListening();
+          }
+        }}
+      />
     </div>
   );
 }
