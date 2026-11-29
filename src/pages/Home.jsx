@@ -125,7 +125,9 @@ export default function Home() {
       <section className="bg-[#114b30] text-white pt-6 pb-7 px-5 rounded-b-[2rem] shadow-subtle relative overflow-hidden">
         {/* Top Header line */}
         <div className="flex items-center justify-between mb-4">
-          <span className="text-xl font-bold tracking-tight font-hindi">कामखोजो</span>
+          <span className="text-xl font-bold tracking-tight font-hindi">
+            {isHi ? 'कामखोजो' : 'KaamKhojo'}
+          </span>
           <span className="text-[11px] font-semibold bg-[#1a6442] text-brandAccent px-2.5 py-0.5 rounded-full border border-white/10">
             Demo App
           </span>
@@ -134,10 +136,10 @@ export default function Home() {
         {/* Title and Subtitle */}
         <div className="space-y-1 mb-5">
           <h1 className="text-2xl font-extrabold tracking-tight font-hindi leading-tight">
-            काम ढूंढना अब आसान!
+            {isHi ? 'काम ढूंढना अब आसान!' : 'Finding Work Is Now Easy!'}
           </h1>
           <p className="text-xs text-white/80 font-hindi">
-            बोलिए और अपना काम खोजिए।
+            {isHi ? 'बोलिए और अपना काम खोजिए।' : 'Speak and discover nearby jobs.'}
           </p>
         </div>
 
@@ -150,7 +152,7 @@ export default function Home() {
             <Mic className="w-6 h-6 stroke-[2.2]" />
           </div>
           <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors">
-            Tap to speak in Hindi
+            {isHi ? 'माइक दबाकर बोलें (Tap to speak in Hindi)' : 'Tap to speak in English'}
           </p>
         </div>
       </section>
@@ -160,7 +162,7 @@ export default function Home() {
         {/* 2. "आप क्या करना चाहते हैं?" Feature Exploration Section */}
         <section className="space-y-3">
           <h2 className="text-sm font-bold text-brandCharcoal font-hindi">
-            आप क्या करना चाहते हैं?
+            {isHi ? 'आप क्या करना चाहते हैं?' : 'What would you like to do?'}
           </h2>
 
           <div className="grid grid-cols-2 gap-3">
@@ -174,10 +176,10 @@ export default function Home() {
                 <Search className="w-5 h-5 stroke-[2.2]" />
               </div>
               <span className="text-sm font-bold text-brandCharcoal font-hindi group-hover:text-primary">
-                काम ढूंढें
+                {isHi ? 'काम ढूंढें' : 'Find Work'}
               </span>
               <span className="text-[11px] text-brandMuted font-medium">
-                Worker
+                {isHi ? 'कारीगर (Worker)' : 'Worker'}
               </span>
             </button>
 
@@ -191,10 +193,10 @@ export default function Home() {
                 <Briefcase className="w-5 h-5 stroke-[2.2]" />
               </div>
               <span className="text-sm font-bold text-brandCharcoal font-hindi group-hover:text-secondary-dark">
-                काम दें
+                {isHi ? 'काम दें' : 'Post Work'}
               </span>
               <span className="text-[11px] text-brandMuted font-medium">
-                Contractor
+                {isHi ? 'ठेकेदार (Contractor)' : 'Contractor'}
               </span>
             </button>
           </div>
@@ -204,13 +206,13 @@ export default function Home() {
         <section className="space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold text-brandCharcoal font-hindi">
-              Nearby jobs
+              {isHi ? 'आस-पास के काम' : 'Nearby Jobs'}
             </h2>
             <button
               onClick={() => navigate('/jobs')}
               className="text-xs font-semibold text-primary hover:text-primary-dark"
             >
-              सभी देखें
+              {isHi ? 'सभी देखें' : 'View All'}
             </button>
           </div>
 
@@ -230,16 +232,16 @@ export default function Home() {
                       </h3>
                       <div className="flex items-baseline gap-1 font-bold text-primary-dark mt-1">
                         <span className="text-base leading-none">₹{job.dailyWage}</span>
-                        <span className="text-xs text-brandMuted font-medium">/day</span>
+                        <span className="text-xs text-brandMuted font-medium">{isHi ? '/ दिन' : '/ day'}</span>
                       </div>
                       <p className="text-[11px] text-brandMuted mt-1">
-                        {job.city || 'Kanpur'} • {job.distance} km away • {job.workersRequired} vacancies
+                        {job.city || 'Kanpur'} • {job.distance} {isHi ? 'किमी दूर' : 'km away'} • {job.workersRequired} {isHi ? 'वर्कर' : 'vacancies'}
                       </p>
                     </div>
 
                     <div className="flex flex-col items-end gap-2">
                       <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                        Available
+                        {isHi ? 'उपलब्ध' : 'Available'}
                       </span>
 
                       <button
@@ -247,7 +249,7 @@ export default function Home() {
                         onClick={(e) => handleApplyClick(e, job)}
                         className="px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white text-[11px] font-bold shadow-subtle active:scale-95 transition-transform"
                       >
-                        अप्लाई करें
+                        {isHi ? 'अप्लाई करें' : 'Apply Now'}
                       </button>
                     </div>
                   </div>

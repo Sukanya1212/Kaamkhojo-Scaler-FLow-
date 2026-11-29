@@ -181,7 +181,7 @@ export default function Profile() {
           {isHi ? 'बोलकर काम ढूंढें' : 'Speak to Find Jobs'}
         </h3>
         <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors mt-0.5">
-          Tap to speak in Hindi
+          {isHi ? 'माइक दबाकर बोलें (Tap to speak in Hindi)' : 'Tap to speak in English'}
         </p>
       </div>
 
@@ -190,7 +190,7 @@ export default function Profile() {
         <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-brandCharcoal font-hindi">
-              {isHi ? 'आपकी प्रोफ़ाइल (Your profile)' : 'Your profile'}
+              {isHi ? 'आपकी प्रोफ़ाइल' : 'Your Profile'}
             </span>
             <span className="text-xs font-extrabold text-primary">
               {completionPercent}%
@@ -218,7 +218,7 @@ export default function Profile() {
         <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-brandCharcoal font-hindi">
-              {isHi ? 'कार्य उपलब्धता (Availability)' : 'Availability Status'}
+              {isHi ? 'कार्य उपलब्धता' : 'Availability Status'}
             </span>
             <span className="text-[10px] text-brandMuted">
               {isHi ? 'ठेकेदारों को तुरंत दिखेगा' : 'Visible to contractors'}

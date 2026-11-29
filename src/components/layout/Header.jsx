@@ -40,18 +40,26 @@ export default function Header() {
           </div>
           <div>
             <div className="flex items-center space-x-1.5">
-              <span className="text-xl font-bold tracking-tight text-primary font-hindi">कामखोजो</span>
+              <span className="text-xl font-bold tracking-tight text-primary font-hindi">
+                {isHi ? 'कामखोजो' : 'KaamKhojo'}
+              </span>
               <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md uppercase tracking-wider ${
                 isContractor 
                   ? 'bg-secondary/15 text-secondary-dark border border-secondary/30' 
                   : 'bg-primary/10 text-primary'
               }`}>
-                {isContractor ? 'ठेकेदार' : 'कारीगर'}
+                {isContractor 
+                  ? (isHi ? 'ठेकेदार' : 'Contractor') 
+                  : (isHi ? 'कारीगर' : 'Worker')}
               </span>
             </div>
             <p className="text-[10px] text-brandMuted -mt-0.5 font-medium flex items-center gap-1">
               <ShieldCheck className="w-3 h-3 text-secondary inline" />
-              <span>{isContractor ? 'ठेकेदार पोर्टल (Contractor)' : 'सत्यापित रोज़गार मंच'}</span>
+              <span>
+                {isContractor 
+                  ? (isHi ? 'ठेकेदार पोर्टल (Contractor)' : 'Contractor Portal') 
+                  : (isHi ? 'सत्यापित रोज़गार मंच' : 'Verified Job Platform')}
+              </span>
             </p>
           </div>
         </Link>
@@ -66,17 +74,19 @@ export default function Header() {
                 ? 'bg-primary text-white border-primary shadow-subtle'
                 : 'bg-brandBg text-primary border-primary/20 hover:border-primary'
             }`}
-            title={isContractor ? "कारीगर मोड में बदलें" : "ठेकेदार मोड में बदलें"}
+            title={isContractor 
+              ? (isHi ? "कारीगर मोड में बदलें" : "Switch to Worker Mode") 
+              : (isHi ? "ठेकेदार मोड में बदलें" : "Switch to Contractor Mode")}
           >
             {isContractor ? (
               <>
                 <UserCheck className="w-3.5 h-3.5" />
-                <span>कारीगर</span>
+                <span>{isHi ? 'कारीगर' : 'Worker'}</span>
               </>
             ) : (
               <>
                 <HardHat className="w-3.5 h-3.5" />
-                <span>ठेकेदार</span>
+                <span>{isHi ? 'ठेकेदार' : 'Contractor'}</span>
               </>
             )}
           </button>

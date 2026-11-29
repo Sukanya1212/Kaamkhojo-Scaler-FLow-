@@ -146,18 +146,18 @@ export default function JobResults() {
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
           {activeVoiceSearch.skill && (
             <span className="text-xs font-semibold bg-brandBg border border-brandBorder text-brandCharcoal px-2.5 py-1 rounded-full">
-              हुनर: {activeVoiceSearch.skillLabel || activeVoiceSearch.skill}
+              {isHi ? 'हुनर: ' : 'Trade: '}{activeVoiceSearch.skillLabel || activeVoiceSearch.skill}
             </span>
           )}
           {activeVoiceSearch.location && (
             <span className="text-xs font-semibold bg-brandBg border border-brandBorder text-brandCharcoal px-2.5 py-1 rounded-full flex items-center gap-1">
               <MapPin className="w-3 h-3 text-primary" />
-              {activeVoiceSearch.location} ({activeVoiceSearch.radius || 5} km)
+              {activeVoiceSearch.location} ({activeVoiceSearch.radius || 5} {isHi ? 'किमी' : 'km'})
             </span>
           )}
           {filterMinWage && (
             <span className="text-xs font-semibold bg-brandAccent/60 border border-brandAccent text-primary-dark px-2.5 py-1 rounded-full">
-              न्यूनतम: ₹{filterMinWage}+
+              {isHi ? 'न्यूनतम: ' : 'Min: '}₹{filterMinWage}+
             </span>
           )}
         </div>
@@ -175,7 +175,7 @@ export default function JobResults() {
               {isHi ? 'बोलकर काम ढूंढें' : 'Speak to Find Jobs'}
             </h2>
             <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors mt-0.5">
-              Tap to speak in Hindi
+              {isHi ? 'माइक दबाकर बोलें (Tap to speak in Hindi)' : 'Tap to speak in English'}
             </p>
 
             {/* Quick wage filter buttons */}
@@ -191,13 +191,15 @@ export default function JobResults() {
                       key={wage}
                       type="button"
                       onClick={() => setFilterMinWage(filterMinWage === wage ? null : wage)}
-                              ? 'bg-primary text-white border-primary shadow-xs'
-                              : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
-              }`}
-            >
-              ₹{wage}+
-            </button>
-          ))}
+                      className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-all ${
+                        filterMinWage === wage
+                          ? 'bg-primary text-white border-primary shadow-xs'
+                          : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
+                      }`}
+                    >
+                      ₹{wage}+
+                    </button>
+                  ))}
           {filterMinWage && (
             <button
               type="button"
