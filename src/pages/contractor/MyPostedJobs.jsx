@@ -75,7 +75,40 @@ export default function MyPostedJobs() {
 
       {/* Jobs List */}
       <div className="space-y-3">
-        {jobs.map((job) => {
+        {jobs.length === 0 ? (
+          <div className="bg-brandSurface border border-brandBorder rounded-3xl p-8 text-center space-y-4 shadow-card">
+            <div className="w-16 h-16 rounded-3xl bg-secondary/15 text-secondary flex items-center justify-center mx-auto">
+              <Briefcase className="w-8 h-8" />
+            </div>
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-brandCharcoal font-hindi">
+                {isHi ? 'आपने अभी तक कोई जॉब पोस्ट नहीं की है' : 'You haven’t posted any jobs yet'}
+              </h2>
+              <p className="text-xs text-brandMuted max-w-xs mx-auto leading-relaxed">
+                {isHi
+                  ? 'अपनी साइट के लिए कारीगरों की जरूरत बोलकर या फ़ॉर्म भरकर तुरंत पोस्ट करें।'
+                  : 'Post requirements for your site by speaking or filling a quick form.'}
+              </p>
+            </div>
+            <div className="pt-2 max-w-xs mx-auto flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => navigate('/contractor/create-job', { state: { mode: 'voice' } })}
+                className="w-full py-3 px-4 rounded-2xl bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-subtle flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <span>{isHi ? '🎙️ बोलकर जॉब पोस्ट करें' : 'Post Job via Voice'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/contractor/create-job', { state: { mode: 'manual' } })}
+                className="w-full py-2.5 px-4 rounded-2xl bg-brandBg hover:bg-brandBorder border border-brandBorder text-brandCharcoal font-bold text-xs flex items-center justify-center gap-2 active:scale-95 transition-all"
+              >
+                <span>{isHi ? '📝 फ़ॉर्म भरकर पोस्ट करें' : 'Fill Form Manually'}</span>
+              </button>
+            </div>
+          </div>
+        ) : (
+          jobs.map((job) => {
           const isActive = job.status === 'Active';
           const ttsJob = `${job.title}। स्थान: ${job.location}। स्थिति: ${job.statusHi || job.status}। कुल ${job.totalWorkersRequired} वर्कर चाहिए। ${job.applicationsCount} कारीगरों ने आवेदन किया है।`;
 
@@ -163,7 +196,7 @@ export default function MyPostedJobs() {
               </div>
             </div>
           );
-        })}
+        }))}
       </div>
 
       {/* Modal / Bottom Drawer for Job Details & Applications */}

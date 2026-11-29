@@ -86,7 +86,7 @@ export default function ContractorProfile() {
 
   const jobs = contractorService.getPostedJobs();
   const activeJobsCount = jobs.filter(j => j.status === 'Active').length;
-  const totalHired = jobs.reduce((acc, j) => acc + (j.totalWorkersHired || 0), 0) + (profile?.totalHired || 140);
+  const totalHired = jobs.reduce((acc, j) => acc + (j.totalWorkersHired || 0), 0) + (profile?.id === 'contractor-1' ? 140 : (profile?.totalHired || 0));
 
   const ttsText = profile
     ? `ठेकेदार प्रोफ़ाइल: नाम ${profile.name}। कंपनी: ${profile.company}। स्थान: ${profile.location}। फोन नंबर: ${profile.phone}। रेटिंग 4.8 स्टार।`

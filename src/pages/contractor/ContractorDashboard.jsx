@@ -277,38 +277,52 @@ export default function ContractorDashboard() {
           </button>
         </div>
 
-        <div className="bg-brandSurface border border-brandBorder rounded-2xl divide-y divide-brandBorder shadow-subtle">
-          {jobs.slice(0, 3).map((job) => (
-            <div
-              key={job.id}
-              onClick={() => navigate('/contractor/my-jobs')}
-              className="p-3.5 hover:bg-brandBg cursor-pointer transition-colors flex items-center justify-between gap-3"
-            >
-              <div>
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                    job.status === 'Active' 
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : 'bg-gray-100 text-gray-700'
-                  }`}>
-                    {job.statusHi || job.status}
-                  </span>
-                  <span className="text-[11px] text-brandMuted font-medium">
-                    {job.createdAtFormatted}
-                  </span>
+        {jobs.length === 0 ? (
+          <div className="bg-brandSurface border border-brandBorder rounded-2xl p-6 text-center space-y-2 shadow-subtle">
+            <Briefcase className="w-7 h-7 text-brandMuted mx-auto opacity-50" />
+            <p className="text-xs font-bold text-brandCharcoal font-hindi">
+              {isHi ? 'आपने अभी तक कोई जॉब पोस्ट नहीं की है' : 'No jobs posted yet'}
+            </p>
+            <p className="text-[11px] text-brandMuted">
+              {isHi
+                ? 'ऊपर दिए गए "बोलकर पोस्ट करें" या "फ़ॉर्म भरकर पोस्ट करें" से अपनी पहली जॉब पोस्ट करें।'
+                : 'Use Voice Mode or Manual Form above to post your first job.'}
+            </p>
+          </div>
+        ) : (
+          <div className="bg-brandSurface border border-brandBorder rounded-2xl divide-y divide-brandBorder shadow-subtle">
+            {jobs.slice(0, 3).map((job) => (
+              <div
+                key={job.id}
+                onClick={() => navigate('/contractor/my-jobs')}
+                className="p-3.5 hover:bg-brandBg cursor-pointer transition-colors flex items-center justify-between gap-3"
+              >
+                <div>
+                  <div className="flex items-center gap-1.5 mb-0.5">
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      job.status === 'Active' 
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-gray-100 text-gray-700'
+                    }`}>
+                      {job.statusHi || job.status}
+                    </span>
+                    <span className="text-[11px] text-brandMuted font-medium">
+                      {job.createdAtFormatted}
+                    </span>
+                  </div>
+                  <h3 className="text-xs font-bold text-brandCharcoal font-hindi leading-snug">
+                    {job.title}
+                  </h3>
+                  <p className="text-[11px] text-brandMuted mt-0.5">
+                    {job.location} • {job.totalWorkersRequired} वर्कर चाहिए ({job.applicationsCount} आवेदन)
+                  </p>
                 </div>
-                <h3 className="text-xs font-bold text-brandCharcoal font-hindi leading-snug">
-                  {job.title}
-                </h3>
-                <p className="text-[11px] text-brandMuted mt-0.5">
-                  {job.location} • {job.totalWorkersRequired} वर्कर चाहिए ({job.applicationsCount} आवेदन)
-                </p>
-              </div>
 
-              <ArrowRight className="w-4 h-4 text-brandMuted shrink-0" />
-            </div>
-          ))}
-        </div>
+                <ArrowRight className="w-4 h-4 text-brandMuted shrink-0" />
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Contractor Profile Required Gating Modal */}
@@ -317,6 +331,7 @@ export default function ContractorDashboard() {
         onClose={() => setShowProfileModal(false)}
         onProfileSuccess={(newProfile) => {
           setContractorProfile(newProfile);
+          setJobs(contractorService.getPostedJobs());
           setShowProfileModal(false);
           navigate('/contractor/create-job', { state: { mode: pendingMode || 'voice' } });
         }}

@@ -30,43 +30,45 @@ export const safeStorage = {
  * into the main Worker Mode dataset so workers can immediately discover them!
  */
 export const contractorService = {
-  // Get all contractor posted jobs
+  // Get all contractor posted jobs strictly isolated by logged-in contractor
   getPostedJobs() {
     try {
-      const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
-      if (stored) {
-        let jobs = JSON.parse(stored);
-        let updatedStorage = false;
-
-        // Ensure each job has its full applications list matching sampleContractorJobs
-        jobs = jobs.map(j => {
-          const sample = sampleContractorJobs.find(sj => sj.id === j.id);
-          if (sample && (!j.applications || j.applications.length < sample.applications.length)) {
-            updatedStorage = true;
-            return {
-              ...j,
-              applications: sample.applications,
-              applicationsCount: sample.applications.length
-            };
-          }
-          return {
-            ...j,
-            applicationsCount: (j.applications || []).length
-          };
-        });
-
-        if (updatedStorage) {
-          safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(jobs));
-        }
-        return jobs;
+      const currentContractor = this.getContractorProfile();
+      // If contractor is not logged in / profile not created yet, return empty list
+      if (!currentContractor) {
+        return [];
       }
+
+      const currentPhone = (currentContractor.phone || '').replace(/\D/g, '').slice(-10);
+      const currentId = currentContractor.id;
+
+      const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
+      let allJobs = stored ? JSON.parse(stored) : [];
+
+      // If user is the demo contractor (phone ending in 43210 or id contractor-1)
+      // and no jobs are stored yet, populate sampleContractorJobs for the demo account
+      if (allJobs.length === 0 && (currentPhone === '9876543210' || currentId === 'contractor-1')) {
+        allJobs = [...sampleContractorJobs];
+        safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(allJobs));
+      }
+
+      // Filter strictly for this contractor: one contractor CANNOT see another contractor's jobs
+      const myJobs = allJobs.filter(job => {
+        const jobPhone = (job.contractorPhone || '').replace(/\D/g, '').slice(-10);
+        const jobId = job.contractorId;
+        const matchesPhone = Boolean(currentPhone && jobPhone && jobPhone === currentPhone);
+        const matchesId = Boolean(currentId && jobId && jobId === currentId);
+        return matchesPhone || matchesId;
+      });
+
+      return myJobs;
     } catch (e) {
       console.warn('Error reading contractor jobs from storage:', e);
+      return [];
     }
-    return sampleContractorJobs;
   },
 
-  // Get job by ID
+  // Get job by ID (only within active contractor's scope)
   getJobById(id) {
     const list = this.getPostedJobs();
     return list.find(j => j.id === id) || null;
@@ -74,9 +76,12 @@ export const contractorService = {
 
   // Publish a new contractor job
   publishJob(jobData) {
-    const jobs = this.getPostedJobs();
-    const newId = `cjob-${Date.now()}`;
+    const activeContractor = this.getContractorProfile() || defaultContractorProfile;
 
+    const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
+    let allJobs = stored ? JSON.parse(stored) : [];
+
+    const newId = `cjob-${Date.now()}`;
     const totalQty = (jobData.workers || []).reduce((acc, w) => acc + (parseInt(w.quantity, 10) || 1), 0);
     const primaryWorker = jobData.workers?.[0];
 
@@ -85,8 +90,6 @@ export const contractorService = {
         ? `${jobData.workers.map(w => w.skill).join(' & ')} Required`
         : `${primaryWorker?.skill || 'Worker'} Required (${jobData.location})`
     );
-
-    const activeContractor = this.getContractorProfile() || defaultContractorProfile;
 
     const newContractorJob = {
       id: newId,
@@ -113,7 +116,7 @@ export const contractorService = {
       applications: []
     };
 
-    const updatedJobs = [newContractorJob, ...jobs];
+    const updatedJobs = [newContractorJob, ...allJobs];
     safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(updatedJobs));
 
     // CRITICAL REQUIREMENT: Sync into Worker Mode jobs dataset so workers can discover it!
@@ -166,8 +169,9 @@ export const contractorService = {
 
   // Mark job as filled
   markJobFilled(id) {
-    const jobs = this.getPostedJobs();
-    const updated = jobs.map(j => {
+    const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
+    let allJobs = stored ? JSON.parse(stored) : [];
+    const updated = allJobs.map(j => {
       if (j.id === id) {
         return {
           ...j,
@@ -183,19 +187,24 @@ export const contractorService = {
 
   // Update existing job
   updateJob(id, updatedFields) {
-    const jobs = this.getPostedJobs();
-    const updated = jobs.map(j => (j.id === id ? { ...j, ...updatedFields } : j));
+    const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
+    let allJobs = stored ? JSON.parse(stored) : [];
+    const updated = allJobs.map(j => (j.id === id ? { ...j, ...updatedFields } : j));
     safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(updated));
     return updated.find(j => j.id === id);
   },
 
-  // Get all received applications from workers across all jobs
+  // Get all received applications from workers for THIS contractor's jobs only
   getReceivedApplications() {
-    const jobs = this.getPostedJobs();
+    const myJobs = this.getPostedJobs();
+    if (!myJobs || myJobs.length === 0) {
+      return [];
+    }
+
     let allApps = [];
 
-    // 1. Gather embedded applications from contractor jobs
-    jobs.forEach(job => {
+    // 1. Gather embedded applications from THIS contractor's jobs
+    myJobs.forEach(job => {
       (job.applications || []).forEach(app => {
         allApps.push({
           ...app,
@@ -206,26 +215,29 @@ export const contractorService = {
       });
     });
 
-    // 2. Also incorporate worker applications submitted on site if any
+    // 2. Also incorporate worker applications submitted on site IF applied to THIS contractor's job
     try {
       const workerSubmitted = safeStorage.getItem('kk_applications');
       if (workerSubmitted) {
         const workerApps = JSON.parse(workerSubmitted);
+        const myJobIds = new Set(myJobs.map(j => j.id));
+
         workerApps.forEach(wApp => {
-          if (!allApps.some(a => a.id === wApp.id)) {
+          if (myJobIds.has(wApp.jobId) && !allApps.some(a => a.id === wApp.id)) {
+            const matchedJob = myJobs.find(j => j.id === wApp.jobId);
             const workerProfileStr = safeStorage.getItem('kk_worker_profile');
             const workerProfile = workerProfileStr ? JSON.parse(workerProfileStr) : null;
             allApps.push({
               id: wApp.id,
-              workerName: workerProfile?.name || 'Sukanya (सुकन्या)',
-              skill: workerProfile?.primarySkillLabel || workerProfile?.primarySkill || 'Rajmistri',
+              workerName: workerProfile?.name || 'Worker (कारीगर)',
+              skill: workerProfile?.primarySkillLabel || workerProfile?.primarySkill || 'Labour',
               phone: workerProfile?.phone || '+91 98765 12345',
-              experience: workerProfile?.experience || '5 साल',
+              experience: workerProfile?.experience || '3 साल',
               status: wApp.status || 'Pending',
               appliedAt: wApp.appliedDateFormatted || 'अभी-अभी (Just now)',
-              jobId: wApp.jobId || 'cjob-101',
-              jobTitle: wApp.jobTitle || 'Construction Work',
-              jobLocation: wApp.location || 'Kanpur'
+              jobId: wApp.jobId,
+              jobTitle: matchedJob?.title || wApp.jobTitle || 'Construction Work',
+              jobLocation: matchedJob?.location || wApp.location || 'Kanpur'
             });
           }
         });
@@ -239,10 +251,11 @@ export const contractorService = {
 
   // Update status of an application (Accepted / Rejected / Pending)
   updateApplicationStatus(applicationId, newStatus) {
-    const jobs = this.getPostedJobs();
+    const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
+    let allJobs = stored ? JSON.parse(stored) : [];
     let updatedAny = false;
 
-    const updatedJobs = jobs.map(job => {
+    const updatedJobs = allJobs.map(job => {
       const apps = job.applications || [];
       const updatedApps = apps.map(app => {
         if (app.id === applicationId) {

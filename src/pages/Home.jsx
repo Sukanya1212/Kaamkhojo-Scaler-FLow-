@@ -128,9 +128,7 @@ export default function Home() {
           <span className="text-xl font-bold tracking-tight font-hindi">
             {isHi ? 'कामखोजो' : 'KaamKhojo'}
           </span>
-          <span className="text-[11px] font-semibold bg-[#1a6442] text-brandAccent px-2.5 py-0.5 rounded-full border border-white/10">
-            Demo App
-          </span>
+
         </div>
 
         {/* Title and Subtitle */}
