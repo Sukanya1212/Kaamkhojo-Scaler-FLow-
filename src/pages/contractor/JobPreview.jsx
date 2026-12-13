@@ -261,24 +261,19 @@ export default function JobPreview() {
           </div>
         </div>
 
-        {/* Freemium Plan Selector: Free by default, optional Urgent / SMS Boost */}
+        {/* Listing Plan Selector: Standard Post & Immediate (No prices) */}
         <div className="pt-2 border-t border-brandBorder/60 space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold text-brandCharcoal flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-amber-600" />
               {isHi ? 'लिस्टिंग प्लान चुनें' : 'Select Listing Plan'}
             </span>
-            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
-              {isHi ? 'बेसिक पोस्टिंग 100% मुफ़्त' : 'Standard 100% Free'}
-            </span>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             {[
-              { id: 'free', labelHi: 'स्टैंडर्ड पोस्ट', labelEn: 'Standard Free', price: '₹0', sub: isHi ? '0% कमीशन' : 'Launch Free' },
-              { id: 'urgent', labelHi: 'तत्काल / फीचर्ड', labelEn: 'Urgent Featured', price: '₹99', sub: isHi ? 'टॉप लिस्टिंग' : 'Top Pinned' },
-              { id: 'sms_blast', labelHi: '50 कारीगर SMS', labelEn: '50 Worker SMS', price: '₹149', sub: isHi ? 'नज़दीकी अलर्ट' : 'Nearby Alert' },
-              { id: 'combo', labelHi: 'कॉम्बो बूस्ट', labelEn: 'Super Combo', price: '₹199', sub: isHi ? 'फीचर्ड + 50 SMS' : 'Top + 50 SMS' }
+              { id: 'free', labelHi: 'स्टैंडर्ड पोस्ट', labelEn: 'Standard Post', sub: isHi ? 'सामान्य लिस्टिंग' : 'Regular listing' },
+              { id: 'urgent', labelHi: 'तत्काल', labelEn: 'Immediate', sub: isHi ? 'टॉप लिस्टिंग' : 'Top Pinned' }
             ].map((opt) => {
               const active = boostPlan === opt.id;
               return (
@@ -286,20 +281,15 @@ export default function JobPreview() {
                   key={opt.id}
                   type="button"
                   onClick={() => setBoostPlan(opt.id)}
-                  className={`p-2.5 rounded-2xl border text-left transition-all ${
+                  className={`p-3 rounded-2xl border text-left transition-all ${
                     active
                       ? 'border-primary bg-primary/5 ring-1 ring-primary/30'
                       : 'border-brandBorder bg-brandBg/60 hover:border-secondary/50'
                   }`}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-brandCharcoal font-hindi">
-                      {isHi ? opt.labelHi : opt.labelEn}
-                    </span>
-                    <span className={`text-xs font-extrabold ${opt.id === 'free' ? 'text-emerald-700' : 'text-primary-dark'}`}>
-                      {opt.price}
-                    </span>
-                  </div>
+                  <span className="text-xs font-bold text-brandCharcoal font-hindi block">
+                    {isHi ? opt.labelHi : opt.labelEn}
+                  </span>
                   <p className="text-[10px] text-brandMuted mt-0.5">{opt.sub}</p>
                 </button>
               );
