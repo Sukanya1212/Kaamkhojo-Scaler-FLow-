@@ -23,6 +23,7 @@ import WhatsAppShareModal from '../components/voice/WhatsAppShareModal';
 import ProfileRequiredModal from '../components/profile/ProfileRequiredModal';
 import VoiceProfileModal from '../components/profile/VoiceProfileModal';
 import ManualProfileModal from '../components/profile/ManualProfileModal';
+import LoginModal from '../components/common/LoginModal';
 import { jobService } from '../services/jobService';
 import { shareService } from '../services/shareService';
 import { useWorker } from '../context/WorkerContext';
@@ -54,6 +55,7 @@ export default function JobDetails() {
   const [showProfileRequiredModal, setShowProfileRequiredModal] = useState(false);
   const [showVoiceProfileModal, setShowVoiceProfileModal] = useState(false);
   const [showManualProfileModal, setShowManualProfileModal] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
 
   const { isListening, transcript, startListening, stopListening } = useVoice(language);
 
@@ -134,6 +136,7 @@ export default function JobDetails() {
     setShowVoiceProfileModal(false);
     setShowManualProfileModal(false);
     setShowProfileRequiredModal(false);
+    setShowLoginModal(false);
     executeApplication();
   };
 
@@ -411,6 +414,16 @@ export default function JobDetails() {
           setShowProfileRequiredModal(false);
           setShowManualProfileModal(true);
         }}
+        onStartLoginMode={() => {
+          setShowProfileRequiredModal(false);
+          setShowLoginModal(true);
+        }}
+      />
+
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onLoginSuccess={handleProfileCreated}
       />
 
       <VoiceProfileModal

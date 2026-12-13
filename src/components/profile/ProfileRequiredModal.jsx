@@ -11,7 +11,8 @@ export default function ProfileRequiredModal({
   isOpen,
   onClose,
   onStartVoiceMode,
-  onStartManualMode
+  onStartManualMode,
+  onStartLoginMode
 }) {
   const { language } = useWorker();
   const isHi = language === 'hi-IN';
@@ -96,8 +97,12 @@ export default function ProfileRequiredModal({
           <button
             type="button"
             onClick={() => {
-              onClose();
-              if (window.onTriggerLogin) window.onTriggerLogin();
+              if (onStartLoginMode) {
+                onStartLoginMode();
+              } else {
+                onClose();
+                if (window.onTriggerLogin) window.onTriggerLogin();
+              }
             }}
             className="w-full py-2 px-4 rounded-xl text-primary hover:underline text-xs font-bold"
           >

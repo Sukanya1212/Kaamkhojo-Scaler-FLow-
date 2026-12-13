@@ -16,6 +16,7 @@ import LocationPermissionModal from '../components/common/LocationPermissionModa
 import ProfileRequiredModal from '../components/profile/ProfileRequiredModal';
 import VoiceProfileModal from '../components/profile/VoiceProfileModal';
 import ManualProfileModal from '../components/profile/ManualProfileModal';
+import LoginModal from '../components/common/LoginModal';
 
 /**
  * Screen 1: Redesigned Homepage matching the user's reference image:
@@ -40,6 +41,7 @@ export default function Home() {
   const [showProfileRequiredModal, setShowProfileRequiredModal] = useState(false);
   const [showVoiceProfileModal, setShowVoiceProfileModal] = useState(false);
   const [showManualProfileModal, setShowManualProfileModal] = useState(false);
+  const [showLoginModal, setShowLoginModal] = useState(false);
 
   useEffect(() => {
     async function loadJobs() {
@@ -104,11 +106,12 @@ export default function Home() {
     });
   };
 
-  // Profile Created Callback
+  // Profile Created / Logged-in Callback
   const handleProfileCreated = (newProfile) => {
     setShowVoiceProfileModal(false);
     setShowManualProfileModal(false);
     setShowProfileRequiredModal(false);
+    setShowLoginModal(false);
 
     // Auto-resume application if user had clicked apply on a job
     if (pendingJobToApply) {
@@ -290,6 +293,16 @@ export default function Home() {
           setShowProfileRequiredModal(false);
           setShowManualProfileModal(true);
         }}
+        onStartLoginMode={() => {
+          setShowProfileRequiredModal(false);
+          setShowLoginModal(true);
+        }}
+      />
+
+      <LoginModal
+        isOpen={showLoginModal}
+        onClose={() => setShowLoginModal(false)}
+        onLoginSuccess={handleProfileCreated}
       />
 
       <VoiceProfileModal
