@@ -20,6 +20,7 @@ const jobSchema = new mongoose.Schema({
   workersRequired: { type: Number, default: 1 },
   workersHired: { type: Number, default: 0 },
   workStarts: { type: String, default: "Tomorrow" },
+  workTiming: { type: String, default: "9:00 AM - 5:00 PM" },
   paymentTerms: { type: String, default: "Daily Cash" },
   duration: { type: String, default: "7 Days" },
   status: { type: String, enum: ['Active', 'Filled', 'Expired'], default: 'Active', index: true },

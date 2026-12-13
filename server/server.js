@@ -175,6 +175,7 @@ app.post('/api/jobs', requireAccount('contractor'), async (req, res) => {
       dailyWage: Number(primaryWorker.dailyWage) || 750,
       workersRequired: totalWorkers || 1,
       workStarts: jobData.startDate || 'Tomorrow',
+      workTiming: jobData.workTiming || '9:00 AM - 5:00 PM',
       paymentTerms: jobData.paymentType || 'Daily Cash',
       duration: jobData.duration || '7 Days',
       status: 'Active',

@@ -33,15 +33,17 @@ export default function JobPreview() {
   const { language } = useWorker();
   const isHi = language === 'hi-IN';
 
-  const initialJobData = location.state?.jobData || {
+  const initialJobData = {
     location: 'Kanpur',
     startDate: 'Tomorrow (कल से)',
+    workTiming: '9:00 AM - 5:00 PM',
     paymentType: 'Daily Cash (रोजाना नकद)',
     workers: [
       { skill: 'Labour', skillLabel: 'मजदूर (Labour)', quantity: 3, dailyWage: 500 },
       { skill: 'Rajmistri', skillLabel: 'राजमिस्त्री (Mason)', quantity: 2, dailyWage: 800 }
     ],
-    duration: '7 Days (7 दिन)'
+    duration: '7 Days (7 दिन)',
+    ...(location.state?.jobData || {})
   };
 
   const [form, setForm] = useState(initialJobData);
@@ -158,6 +160,20 @@ export default function JobPreview() {
               className="w-full bg-brandSurface border border-brandBorder rounded-xl px-2.5 py-1.5 text-xs font-bold text-brandCharcoal focus:outline-none focus:border-secondary"
             />
           </div>
+        </div>
+
+        {/* Editable Job Timing (Default 9:00 AM - 5:00 PM) */}
+        <div className="bg-brandBg border border-brandBorder/80 rounded-2xl p-3">
+          <label className="text-[10px] font-bold text-brandMuted uppercase block mb-1">
+            {isHi ? 'काम का समय (डिफ़ॉल्ट 9 से 5)' : 'Job Timing (Default 9 to 5)'}
+          </label>
+          <input
+            type="text"
+            value={form.workTiming || '9:00 AM - 5:00 PM'}
+            onChange={(e) => setForm({ ...form, workTiming: e.target.value })}
+            placeholder="9:00 AM - 5:00 PM"
+            className="w-full bg-brandSurface border border-brandBorder rounded-xl px-2.5 py-1.5 text-xs font-bold text-brandCharcoal focus:outline-none focus:border-secondary"
+          />
         </div>
 
         {/* Worker Categories Editor */}

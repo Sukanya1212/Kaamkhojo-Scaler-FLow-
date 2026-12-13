@@ -339,6 +339,18 @@ export default function JobDetails() {
               </span>
             </div>
           </div>
+
+          <div className="col-span-2 bg-brandBg/60 border border-brandBorder/60 rounded-xl p-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-primary shrink-0" />
+              <span className="text-[10px] font-bold text-brandMuted uppercase">
+                {isHi ? 'काम का समय' : 'Job Timing'}
+              </span>
+            </div>
+            <span className="text-xs font-bold text-brandCharcoal">
+              {job.workTiming || '9:00 AM - 5:00 PM'}
+            </span>
+          </div>
         </div>
       </div>
 

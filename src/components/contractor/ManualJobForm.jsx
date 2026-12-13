@@ -44,6 +44,7 @@ export default function ManualJobForm({ onPreviewJob }) {
 
   const [location, setLocation] = useState('Kalyanpur, Kanpur');
   const [startDate, setStartDate] = useState(isHi ? 'कल से (Tomorrow)' : 'Tomorrow');
+  const [workTiming, setWorkTiming] = useState('9:00 AM - 5:00 PM');
   const [duration, setDuration] = useState(isHi ? '7 दिन (7 Days)' : '7 Days');
   const [paymentType, setPaymentType] = useState(isHi ? 'रोजाना नकद (Daily Cash)' : 'Daily Cash');
   const [description, setDescription] = useState('');
@@ -90,6 +91,7 @@ export default function ManualJobForm({ onPreviewJob }) {
       location: location.trim(),
       city: location.split(',')[1]?.trim() || location.split(',')[0]?.trim() || 'Kanpur',
       startDate: startDate,
+      workTiming: workTiming.trim() || '9:00 AM - 5:00 PM',
       duration: duration,
       paymentType: paymentType,
       workDescription: description.trim() || `Required ${totalQty} workers in ${location}. Payment on site.`,
@@ -294,6 +296,36 @@ export default function ManualJobForm({ onPreviewJob }) {
               <option value={isHi ? '1 महीना (1 Month)' : '1 Month'}>{isHi ? '1 महीना (1 Month)' : '1 Month'}</option>
               <option value={isHi ? '2-3 दिन (Short term)' : '2-3 Days'}>{isHi ? '2-3 दिन' : '2-3 Days'}</option>
             </select>
+          </div>
+        </div>
+
+        {/* Editable Job Timing (Default 9:00 AM - 5:00 PM) */}
+        <div className="pt-1 space-y-1.5">
+          <label className="text-[10px] font-bold text-brandMuted uppercase block">
+            {isHi ? 'काम का समय (Job Timing)' : 'Job Timing'}
+          </label>
+          <input
+            type="text"
+            value={workTiming}
+            onChange={(e) => setWorkTiming(e.target.value)}
+            placeholder="9:00 AM - 5:00 PM"
+            className="w-full bg-brandBg border border-brandBorder rounded-xl px-3 py-2 text-xs font-semibold text-brandCharcoal focus:outline-none focus:border-secondary"
+          />
+          <div className="flex flex-wrap gap-1.5">
+            {['9:00 AM - 5:00 PM', '8:00 AM - 4:00 PM', '10:00 AM - 6:00 PM'].map((preset) => (
+              <button
+                key={preset}
+                type="button"
+                onClick={() => setWorkTiming(preset)}
+                className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                  workTiming === preset
+                    ? 'bg-primary text-white border-primary'
+                    : 'bg-brandBg text-brandMuted border-brandBorder hover:border-secondary'
+                }`}
+              >
+                {preset}
+              </button>
+            ))}
           </div>
         </div>
 
