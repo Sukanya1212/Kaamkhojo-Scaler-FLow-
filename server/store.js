@@ -13,7 +13,7 @@ import { defaultSeedJobs } from './seedJobs.js';
 export const db = { connected: false };
 
 export const memory = {
-  jobs: [...defaultSeedJobs],
+  jobs: [],
   applications: [],
   profiles: [],
   contractors: [],

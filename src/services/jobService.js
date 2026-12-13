@@ -20,21 +20,23 @@ export const jobService = {
       if (minWage) params.minWage = minWage;
 
       const response = await api.get('/jobs', { params, timeout: 2000 });
-      if (response?.data?.jobs && (response.data.jobs.length > 0 || skill || location || radius || minWage)) {
+      if (Array.isArray(response?.data?.jobs)) {
         return response.data.jobs;
       }
     } catch (err) {
-      // Fallback gracefully to client-side sample data
-      console.info('[KaamKhojo] Serving local verified sample jobs repository');
+      // Fallback gracefully to locally published jobs only
+      console.info('[KaamKhojo] Serving locally published jobs');
     }
 
-    // Include original sample jobs + any contractor-published synced jobs
-    let results = [...sampleJobs];
+    // Only show real contractor-published jobs (no hardcoded sample jobs)
+    let results = [];
     try {
       const storedCross = safeStorage.getItem('kk_published_worker_jobs');
       if (storedCross) {
         const publishedJobs = JSON.parse(storedCross);
-        results = [...publishedJobs, ...results];
+        if (Array.isArray(publishedJobs)) {
+          results = [...publishedJobs];
+        }
       }
     } catch (e) {
       // fallback
