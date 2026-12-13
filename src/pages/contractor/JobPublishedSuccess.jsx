@@ -15,6 +15,7 @@ import {
 import TTSButton from '../../components/voice/TTSButton';
 import { useWorker } from '../../context/WorkerContext';
 import { playEarcon, speakText } from '../../services/voiceService';
+import { localizeText } from '../../utils/localize';
 
 /**
  * Screen 5: Job Published Successfully
@@ -38,7 +39,9 @@ export default function JobPublishedSuccess() {
     ]
   };
 
-  const announcement = `आपकी जॉब सफलतापूर्वक पब्लिश हो गई है! कुल ${job.totalWorkersRequired} कारीगरों की मांग पोस्ट की गई है। इच्छुक कारीगरों के आवेदन आपको माय जॉब्स में मिलेंगे।`;
+  const announcement = isHi
+    ? `आपकी जॉब सफलतापूर्वक पब्लिश हो गई है! कुल ${job.totalWorkersRequired} कारीगरों की मांग पोस्ट की गई है। इच्छुक कारीगरों के आवेदन आपको माय जॉब्स में मिलेंगे।`
+    : `Your job has been published successfully! Requirement for ${job.totalWorkersRequired} workers in ${job.location} is now live. You can view incoming applications in My Jobs.`;
 
   useEffect(() => {
     playEarcon('success');
@@ -90,7 +93,7 @@ export default function JobPublishedSuccess() {
         <div className="flex items-center justify-between pb-3 border-b border-brandBorder">
           <div>
             <span className="text-[10px] text-brandMuted font-bold uppercase block">
-              जॉब आईडी (Job ID)
+              {isHi ? 'जॉब आईडी' : 'Job ID'}
             </span>
             <span className="text-xs font-mono font-bold text-brandCharcoal">
               #{job.id.slice(-6).toUpperCase()}
@@ -99,11 +102,11 @@ export default function JobPublishedSuccess() {
 
           <div className="text-right">
             <span className="text-[10px] text-brandMuted font-bold uppercase block">
-              स्थिति
+              {isHi ? 'स्थिति' : 'Status'}
             </span>
             <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full mt-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-600" />
-              सक्रिय (Active)
+              {isHi ? 'सक्रिय' : 'Active'}
             </span>
           </div>
         </div>
@@ -111,7 +114,7 @@ export default function JobPublishedSuccess() {
         <div className="grid grid-cols-2 gap-2">
           <div>
             <span className="text-[10px] text-brandMuted font-bold uppercase block">
-              स्थान (Location)
+              {isHi ? 'स्थान' : 'Location'}
             </span>
             <p className="text-xs font-bold text-brandCharcoal mt-0.5">
               {job.location}
@@ -120,10 +123,19 @@ export default function JobPublishedSuccess() {
 
           <div>
             <span className="text-[10px] text-brandMuted font-bold uppercase block">
-              काम कब से
+              {isHi ? 'काम कब से' : 'Starts'}
             </span>
             <p className="text-xs font-bold text-brandCharcoal mt-0.5">
-              {job.startDate}
+              {localizeText(job.startDate, isHi)}
+            </p>
+          </div>
+
+          <div className="col-span-2 pt-1">
+            <span className="text-[10px] text-brandMuted font-bold uppercase block">
+              {isHi ? 'काम का समय' : 'Job Timing'}
+            </span>
+            <p className="text-xs font-bold text-brandCharcoal mt-0.5">
+              {job.workTiming || '9:00 AM - 5:00 PM'}
             </p>
           </div>
         </div>
@@ -131,7 +143,7 @@ export default function JobPublishedSuccess() {
         {/* Worker Categories Summary */}
         <div className="space-y-1.5 pt-1">
           <span className="text-[10px] text-brandMuted font-bold uppercase block">
-            मांगे गए कारीगर एवं दिहाड़ी:
+            {isHi ? 'मांगे गए कारीगर एवं दिहाड़ी:' : 'Requested Workers & Daily Wage:'}
           </span>
           <div className="space-y-1">
             {job.workers.map((w, idx) => (
@@ -140,10 +152,10 @@ export default function JobPublishedSuccess() {
                 className="bg-brandBg border border-brandBorder/70 rounded-xl px-3 py-2 flex items-center justify-between text-xs"
               >
                 <span className="font-bold text-brandCharcoal font-hindi">
-                  {w.quantity} × {w.skillLabel || w.skill}
+                  {w.quantity} × {localizeText(w.skillLabel || w.skill, isHi)}
                 </span>
                 <span className="font-bold text-primary-dark">
-                  ₹{w.dailyWage} / दिन
+                  ₹{w.dailyWage} {isHi ? '/ दिन' : '/ day'}
                 </span>
               </div>
             ))}
