@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Save, User, Phone, Wrench, MapPin } from 'lucide-react';
 import { useWorker } from '../../context/WorkerContext';
+import PhotoPicker from './PhotoPicker';
 
 export default function ManualProfileModal({ isOpen, onClose, onProfileCreated }) {
   const { language, updateProfile } = useWorker();
@@ -17,8 +18,11 @@ export default function ManualProfileModal({ isOpen, onClose, onProfileCreated }
     preferredLocation: 'Kanpur',
     preferredLanguage: language,
     dailyWageExpectation: '₹800',
-    verified: true
+    verified: true,
+    photoData: null
   });
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const skillOptions = [
     { key: 'rajmistri', label: 'राजमिस्त्री (Mason)' },
@@ -31,16 +35,23 @@ export default function ManualProfileModal({ isOpen, onClose, onProfileCreated }
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     if (!formData.name.trim()) return;
-    updateProfile(formData);
+    setErrorMsg(null);
+    setIsSaving(true);
+    const result = await updateProfile(formData);
+    setIsSaving(false);
+    if (result.rejected) {
+      setErrorMsg(result.message);
+      return;
+    }
     onProfileCreated(formData);
   };
 
   return (
     <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-brandSurface w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-5 shadow-card space-y-4 border border-brandBorder relative">
+      <div className="bg-brandSurface w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-5 shadow-card space-y-4 border border-brandBorder relative max-h-[92vh] overflow-y-auto">
         <button
           onClick={onClose}
           className="absolute top-4 right-4 p-1.5 text-brandMuted hover:text-brandCharcoal rounded-full"
@@ -58,6 +69,13 @@ export default function ManualProfileModal({ isOpen, onClose, onProfileCreated }
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3 text-left text-xs">
+          <PhotoPicker
+            name={formData.name}
+            photo={formData.photoData}
+            isHi={isHi}
+            onChange={(photoData) => setFormData((prev) => ({ ...prev, photoData }))}
+          />
+
           <div>
             <label className="text-[11px] font-bold text-brandCharcoal block mb-1">
               आपका पूरा नाम (Name) *
@@ -136,12 +154,23 @@ export default function ManualProfileModal({ isOpen, onClose, onProfileCreated }
             />
           </div>
 
+          {errorMsg && (
+            <p role="alert" className="p-2.5 bg-red-50 border border-red-200 text-brandRed rounded-xl text-xs font-semibold">
+              {errorMsg}
+            </p>
+          )}
+
           <button
             type="submit"
-            className="w-full py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-subtle active:scale-95 transition-transform mt-2"
+            disabled={isSaving}
+            className="disabled:opacity-60 w-full py-3 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-subtle active:scale-95 transition-transform mt-2"
           >
             <Save className="w-3.5 h-3.5" />
-            <span>{isHi ? 'प्रोफ़ाइल सेव करें और अप्लाई करें' : 'Save & Apply'}</span>
+            <span>
+              {isSaving
+                ? (isHi ? 'सेव हो रहा है...' : 'Saving...')
+                : (isHi ? 'प्रोफ़ाइल सेव करें और अप्लाई करें' : 'Save & Apply')}
+            </span>
           </button>
         </form>
       </div>

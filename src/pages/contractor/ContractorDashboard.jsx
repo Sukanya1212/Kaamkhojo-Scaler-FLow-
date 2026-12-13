@@ -35,8 +35,11 @@ export default function ContractorDashboard() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [pendingMode, setPendingMode] = useState('voice');
 
+  const loadJobs = () => setJobs(contractorService.getPostedJobsWithApplications());
+
   useEffect(() => {
-    setJobs(contractorService.getPostedJobs());
+    loadJobs();
+    contractorService.fetchReceivedApplications().then(loadJobs);
   }, []);
 
   const activeJobs = jobs.filter(j => j.status === 'Active');
@@ -343,7 +346,7 @@ export default function ContractorDashboard() {
         onClose={() => setShowProfileModal(false)}
         onProfileSuccess={(newProfile) => {
           setContractorProfile(newProfile);
-          setJobs(contractorService.getPostedJobs());
+          loadJobs();
           setShowProfileModal(false);
           navigate('/contractor/create-job', { state: { mode: pendingMode || 'voice' } });
         }}

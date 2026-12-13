@@ -5,6 +5,7 @@ import SoundWaves from '../voice/SoundWaves';
 import { useVoice } from '../../hooks/useVoice';
 import { useWorker } from '../../context/WorkerContext';
 import { parseSpokenQuery } from '../../services/intentService';
+import PhotoPicker from './PhotoPicker';
 
 /**
  * Step-by-step Voice Profile Creator:
@@ -40,8 +41,11 @@ export default function VoiceProfileModal({ isOpen, onClose, onProfileCreated })
     preferredLocation: 'Kanpur',
     preferredLanguage: 'hi-IN',
     dailyWageExpectation: '₹800',
-    verified: true
+    verified: true,
+    photoData: null
   });
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const stepPrompts = {
     1: {
@@ -107,7 +111,14 @@ export default function VoiceProfileModal({ isOpen, onClose, onProfileCreated })
       // Extract mobile digits
       let digits = spoken.replace(/\D/g, '');
       if (digits.length > 10) digits = digits.slice(-10);
-      const phone = digits ? `+91 ${digits}` : '+91 98765 43210';
+      // The number identifies the account, so ask again instead of guessing it
+      if (digits.length < 10) {
+        setErrorMsg(isHi ? 'नंबर पूरा नहीं मिला। कृपया पूरे 10 अंक बोलें।' : 'Please say all 10 digits of your number.');
+        promptCurrentStep(2);
+        return;
+      }
+      setErrorMsg(null);
+      const phone = `+91 ${digits}`;
       setFormData(prev => ({ ...prev, phone }));
       setStep(3);
       promptCurrentStep(3);
@@ -151,14 +162,22 @@ export default function VoiceProfileModal({ isOpen, onClose, onProfileCreated })
     }
   };
 
-  const handleConfirmProfile = () => {
-    updateProfile(formData);
+  const handleConfirmProfile = async () => {
     cancelSpeech();
+    setErrorMsg(null);
+    setIsSaving(true);
+    const result = await updateProfile(formData);
+    setIsSaving(false);
+    if (result.rejected) {
+      setErrorMsg(result.message);
+      return;
+    }
     onProfileCreated(formData);
   };
 
   const handleRestart = () => {
     cancelSpeech();
+    setErrorMsg(null);
     setStep(1);
     promptCurrentStep(1);
   };
@@ -167,7 +186,7 @@ export default function VoiceProfileModal({ isOpen, onClose, onProfileCreated })
 
   return (
     <div className="fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-brandSurface w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-5 text-center shadow-card space-y-4 border border-brandBorder relative">
+      <div className="bg-brandSurface w-full max-w-sm rounded-t-3xl sm:rounded-3xl p-5 text-center shadow-card space-y-4 border border-brandBorder relative max-h-[92vh] overflow-y-auto">
         <button
           onClick={() => {
             cancelSpeech();
@@ -193,6 +212,12 @@ export default function VoiceProfileModal({ isOpen, onClose, onProfileCreated })
             />
           ))}
         </div>
+
+        {errorMsg && (
+          <p role="alert" className="p-2.5 bg-red-50 border border-red-200 text-brandRed rounded-xl text-xs font-semibold">
+            {errorMsg}
+          </p>
+        )}
 
         {/* Step 1, 2, 3, 4, 5 Active Voice Capture */}
         {step <= 5 && (
@@ -258,11 +283,19 @@ export default function VoiceProfileModal({ isOpen, onClose, onProfileCreated })
               </div>
             </div>
 
+            <PhotoPicker
+              name={formData.name}
+              photo={formData.photoData}
+              isHi={isHi}
+              onChange={(photoData) => setFormData((prev) => ({ ...prev, photoData }))}
+            />
+
             <div className="space-y-2 pt-1">
               <button
                 type="button"
                 onClick={handleConfirmProfile}
-                className="w-full py-3 px-4 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-subtle flex items-center justify-center gap-2 active:scale-95 transition-transform"
+                disabled={isSaving}
+                className="disabled:opacity-60 w-full py-3 px-4 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-subtle flex items-center justify-center gap-2 active:scale-95 transition-transform"
               >
                 <CheckCircle className="w-4 h-4" />
                 <span>{isHi ? 'हाँ, प्रोफाइल बनाएं और अप्लाई करें' : 'Confirm & Apply'}</span>

@@ -1,118 +1,109 @@
-import api from './api';
+import api from './api.js';
+import { credentialsOf, describeError, normalizePhone10, requestAs, requestWithAccount } from './accountApi.js';
 
 const WORKER_ACCOUNTS_KEY = 'kk_worker_accounts';
-const normalizePhone10 = (phone = '') => String(phone).replace(/\D/g, '').slice(-10);
 
 const getLocalWorkerAccounts = () => {
   try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const stored = window.localStorage.getItem(WORKER_ACCOUNTS_KEY);
-      return stored ? JSON.parse(stored) : [];
-    }
+    const stored = window.localStorage.getItem(WORKER_ACCOUNTS_KEY);
+    return stored ? JSON.parse(stored) : [];
   } catch (e) {
-    // ignore storage errors
+    return [];
   }
-  return [];
 };
 
-const upsertLocalWorkerAccount = (profileData) => {
+const postProfile = (profile) => {
+  // Photo and sync details are not part of the profile form
+  const { photoData, photoUrl, photoRemoved, needsSync, serverAuth, ...fields } = profile;
+  return requestAs(profile, { method: 'post', url: '/profile', data: fields, timeout: 6000 });
+};
+
+// Runs a request as this worker. Returns { ok: true, ...data } or { ok: false, code, rejected, message }
+const call = async (profile, config) => {
   try {
-    const cleanPhone = normalizePhone10(profileData?.phone);
-    if (!cleanPhone || typeof window === 'undefined' || !window.localStorage) return;
-
-    const normalized = {
-      ...profileData,
-      phone: cleanPhone,
-      password: String(profileData.password || '1234').trim()
-    };
-
-    const accounts = getLocalWorkerAccounts();
-    const idx = accounts.findIndex((a) => normalizePhone10(a.phone) === cleanPhone);
-    if (idx >= 0) {
-      accounts[idx] = { ...accounts[idx], ...normalized };
-    } else {
-      accounts.unshift(normalized);
-    }
-    window.localStorage.setItem(WORKER_ACCOUNTS_KEY, JSON.stringify(accounts));
-  } catch (e) {
-    // ignore storage errors
+    const response = await requestWithAccount(profile, () => postProfile(profile), config);
+    return { ...response.data, ok: true };
+  } catch (err) {
+    return describeError(err);
   }
 };
 
 export const profileService = {
-  // Save profile to local accounts registry + MongoDB Atlas via backend API
-  async saveProfile(profileData) {
-    // Always persist in local registry so re-login works even offline or after in-memory server restarts
-    upsertLocalWorkerAccount(profileData);
-
+  // Keeps a copy on this device so login also works offline
+  rememberAccount(profile) {
     try {
-      console.log('🚀 [profileService] Sending POST /api/profile to backend...');
-      const response = await api.post('/profile', profileData, { timeout: 4000 });
-      if (response?.data?.success) {
-        console.log('✅ [profileService] Profile saved:', response.data.profile);
-        return response.data.profile;
-      }
-    } catch (err) {
-      console.warn('⚠️ [profileService] Backend API failed or offline, saved locally:', err.message);
+      const phone = normalizePhone10(profile?.phone);
+      if (!phone) return;
+      const account = { ...profile, phone, password: String(profile.password || '1234').trim() };
+      const others = getLocalWorkerAccounts().filter((a) => normalizePhone10(a.phone) !== phone);
+      window.localStorage.setItem(WORKER_ACCOUNTS_KEY, JSON.stringify([account, ...others]));
+    } catch (e) {
+      // ignore storage errors
     }
-    return profileData;
   },
 
-  // Fetch profile from MongoDB Atlas via backend API
-  async getProfile() {
+  async saveProfile(profile) {
     try {
-      const response = await api.get('/profile', { timeout: 3000 });
-      if (response?.data?.profile) {
-        return response.data.profile;
-      }
+      const response = await postProfile(profile);
+      return { ok: true, profile: response.data.profile };
     } catch (err) {
-      // fallback
+      return describeError(err);
     }
-    return null;
   },
 
-  // Login via mobile number and password (Backend API + resilient local accounts fallback)
+  async uploadPhoto(profile, photoData) {
+    const blob = await (await fetch(photoData)).blob();
+    return call(profile, {
+      method: 'post',
+      url: '/profile/photo',
+      data: blob,
+      headers: { 'Content-Type': 'image/jpeg' },
+      timeout: 30000
+    });
+  },
+
+  deletePhoto(profile) {
+    return call(profile, { method: 'delete', url: '/profile/photo' });
+  },
+
+  submitApplication(profile, jobId) {
+    return call(profile, { method: 'post', url: '/applications', data: { jobId }, timeout: 30000 });
+  },
+
+  getMyApplications(profile) {
+    return call(profile, { method: 'get', url: '/applications/mine' });
+  },
+
+  // Login via mobile number and PIN (server first, then accounts saved on this device)
   async loginByPhone(phone, password) {
     const cleanPhone = normalizePhone10(phone);
     const cleanPass = String(password || '').trim();
+    const local = getLocalWorkerAccounts().find((a) => normalizePhone10(a.phone) === cleanPhone);
 
     try {
-      const response = await api.post(
-        '/login',
-        { phone: cleanPhone, password: cleanPass },
-        { timeout: 4000 }
-      );
-      if (response?.data?.success && response.data.profile) {
-        upsertLocalWorkerAccount(response.data.profile);
-        return { success: true, profile: response.data.profile };
-      }
-    } catch (err) {
-      // If server explicitly rejected password (401), surface that error immediately
-      if (err?.response?.status === 401) {
-        return {
-          success: false,
-          message: err.response?.data?.message || 'गलत पासवर्ड (Incorrect Password)। कृपया सही पासवर्ड डालें।'
-        };
-      }
-      // Otherwise (offline, deployed frontend-only, or in-memory server reset -> 404), fall back to local registry
-    }
-
-    // Check persistent local worker accounts registry
-    const localAccounts = getLocalWorkerAccounts();
-    const matched = localAccounts.find((a) => normalizePhone10(a.phone) === cleanPhone);
-    if (matched) {
-      if (!matched.password || String(matched.password).trim() === cleanPass) {
-        return { success: true, profile: matched };
-      }
-      return {
-        success: false,
-        message: 'गलत पासवर्ड (Incorrect Password)। कृपया सही पासवर्ड डालें।'
+      const response = await api.post('/login', { phone: cleanPhone, password: cleanPass }, { timeout: 6000 });
+      const profile = {
+        ...response.data.profile,
+        phone: cleanPhone,
+        password: cleanPass,
+        serverAuth: { phone: cleanPhone, password: cleanPass },
+        // A photo taken offline that has not been uploaded yet
+        ...(local?.photoData ? { photoData: local.photoData } : {})
       };
+      return { success: true, profile };
+    } catch (err) {
+      const { rejected, message } = describeError(err);
+      if (rejected) return { success: false, message };
+      // Otherwise (offline, or in-memory server restarted) use the account saved on this device
     }
 
-    return {
-      success: false,
-      message: 'इस नंबर से कोई प्रोफ़ाइल नहीं मिली। कृपया नया अकाउंट बनाएं।'
-    };
+    if (local) {
+      if ([credentialsOf(local).password, String(local.password).trim()].includes(cleanPass)) {
+        return { success: true, profile: local };
+      }
+      return { success: false, message: 'गलत पासवर्ड (Incorrect Password)। कृपया सही पासवर्ड डालें।' };
+    }
+
+    return { success: false, message: 'इस नंबर से कोई प्रोफ़ाइल नहीं मिली। कृपया नया अकाउंट बनाएं।' };
   }
 };

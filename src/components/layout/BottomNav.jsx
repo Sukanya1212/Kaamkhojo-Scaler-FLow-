@@ -1,14 +1,21 @@
-import React from 'react';
+import React, { useEffect, useReducer } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { Home, Briefcase, User, HardHat, FileText, Users, PlusCircle } from 'lucide-react';
 import { useWorker } from '../../context/WorkerContext';
-import { contractorService } from '../../services/contractorService';
+import { APPLICATIONS_UPDATED_EVENT, contractorService } from '../../services/contractorService';
 
 export default function BottomNav() {
   const location = useLocation();
   const { applications, language, appMode, profile } = useWorker();
   const isHi = language === 'hi-IN';
   const isContractor = appMode === 'contractor' || location.pathname.startsWith('/contractor');
+
+  // Redraw the badge when new applications arrive
+  const [, refreshBadge] = useReducer((n) => n + 1, 0);
+  useEffect(() => {
+    window.addEventListener(APPLICATIONS_UPDATED_EVENT, refreshBadge);
+    return () => window.removeEventListener(APPLICATIONS_UPDATED_EVENT, refreshBadge);
+  }, []);
 
   // Contractor pending applications count for notification badge
   const pendingContractorApps = isContractor

@@ -15,12 +15,14 @@ import {
   ArrowRight,
   Flame,
   MessageSquare,
-  Sparkles
+  Sparkles,
+  Trash2
 } from 'lucide-react';
 import TTSButton from '../../components/voice/TTSButton';
 import BoostJobModal from '../../components/contractor/BoostJobModal';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
+import WorkerAvatar from '../../components/common/WorkerAvatar';
 
 /**
  * Screen 6: My Posted Jobs
@@ -44,15 +46,31 @@ export default function MyPostedJobs() {
 
   useEffect(() => {
     loadJobs();
+    contractorService.fetchReceivedApplications().then(loadJobs);
   }, []);
 
   const loadJobs = () => {
-    setJobs(contractorService.getPostedJobs());
+    setJobs(contractorService.getPostedJobsWithApplications());
   };
 
   const handleMarkFilled = (jobId, e) => {
     e.stopPropagation();
     contractorService.markJobFilled(jobId);
+    loadJobs();
+  };
+
+  const handleDeleteJob = (jobId, e) => {
+    e.stopPropagation();
+    contractorService.deleteJob(jobId);
+    loadJobs();
+  };
+
+  const handleClearAllJobs = () => {
+    const question = isHi
+      ? 'क्या आप अपनी सभी जॉब हटाना चाहते हैं? यह वापस नहीं होगा।'
+      : 'Delete all your jobs? This cannot be undone.';
+    if (!window.confirm(question)) return;
+    contractorService.clearAllPostedJobs(); // removed here at once, the server follows
     loadJobs();
   };
 
@@ -69,13 +87,26 @@ export default function MyPostedJobs() {
           </p>
         </div>
 
-        <button
-          onClick={() => navigate('/contractor/create-job')}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold shadow-subtle active:scale-95 transition-transform"
-        >
-          <PlusCircle className="w-3.5 h-3.5" />
-          <span>{isHi ? 'नई जॉब पोस्ट' : 'Post Job'}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          {jobs.length > 0 && (
+            <button
+              type="button"
+              onClick={handleClearAllJobs}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold active:scale-95 transition-transform"
+              title={isHi ? 'सभी जॉब हटाएं' : 'Delete All Jobs'}
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{isHi ? 'सभी हटाएं' : 'Clear All'}</span>
+            </button>
+          )}
+          <button
+            onClick={() => navigate('/contractor/create-job')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary hover:bg-primary-dark text-white text-xs font-bold shadow-subtle active:scale-95 transition-transform"
+          >
+            <PlusCircle className="w-3.5 h-3.5" />
+            <span>{isHi ? 'नई जॉब पोस्ट' : 'Post Job'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Jobs List */}
@@ -219,6 +250,14 @@ export default function MyPostedJobs() {
                       ✓ पूरा हुआ
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={(e) => handleDeleteJob(job.id, e)}
+                    className="p-1.5 rounded-full bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 active:scale-95"
+                    title={isHi ? 'जॉब हटाएं' : 'Delete Job'}
+                  >
+                    <Trash2 className="w-3 h-3" />
+                  </button>
                   <span className="text-[11px] font-bold text-primary inline-flex items-center gap-0.5">
                     विवरण <ArrowRight className="w-3 h-3" />
                   </span>
@@ -275,17 +314,24 @@ export default function MyPostedJobs() {
                   {selectedJobForModal.applications.map((app) => (
                     <div
                       key={app.id}
-                      className="bg-brandBg border border-brandBorder rounded-xl p-3 flex items-center justify-between text-xs"
+                      className="bg-brandBg border border-brandBorder rounded-xl p-3 flex items-center justify-between gap-3 text-xs"
                     >
-                      <div>
+                      <WorkerAvatar name={app.workerName} src={app.workerPhotoUrl} zoomable />
+                      <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="font-bold text-brandCharcoal">{app.workerName}</p>
                           <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded-md ${
                             app.status === 'Accepted'
                               ? 'bg-emerald-50 text-emerald-700'
+                              : app.status === 'Rejected'
+                              ? 'bg-red-50 text-red-700'
                               : 'bg-amber-50 text-amber-700'
                           }`}>
-                            {app.status === 'Accepted' ? (isHi ? 'स्वीकृत' : 'Accepted') : (isHi ? 'प्रतीक्षारत' : 'Pending')}
+                            {app.status === 'Accepted'
+                              ? (isHi ? 'स्वीकृत' : 'Accepted')
+                              : app.status === 'Rejected'
+                              ? (isHi ? 'अस्वीकृत' : 'Rejected')
+                              : (isHi ? 'प्रतीक्षारत' : 'Pending')}
                           </span>
                         </div>
                         <p className="text-[11px] text-brandMuted mt-0.5">

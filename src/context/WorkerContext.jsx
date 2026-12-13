@@ -1,6 +1,9 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import { defaultWorkerProfile, sampleInitialApplications, sampleJobs } from '../data/sampleJobs';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { profileService } from '../services/profileService';
+import { credentialsOf } from '../services/accountApi';
+
+// "wjob-sync-<contractor job id>-<n>" is this browser's own copy of a contractor's job
+const SYNCED_JOB_ID = /^wjob-sync-(.+)-\d+$/;
 
 const WorkerContext = createContext(null);
 
@@ -82,17 +85,155 @@ export const WorkerProvider = ({ children }) => {
     localStorage.setItem('kk_applications', JSON.stringify(applications));
   }, [applications]);
 
+  /* ---------- Server sync ----------
+   * Changes show immediately and are saved on this device. Requests then run one at a time,
+   * and whatever fails (no internet) is retried when the app opens or comes back online.
+   */
+  const profileRef = useRef(profile);
+  const applicationsRef = useRef(applications);
+  const queueRef = useRef(Promise.resolve());
+  const sessionRef = useRef(0); // changes on logout, so late replies are ignored
+
+  const commitProfile = (next) => {
+    profileRef.current = next;
+    setProfile(next);
+  };
+
+  const patchProfile = (fields) => {
+    commitProfile({ ...profileRef.current, ...fields });
+    profileService.rememberAccount(profileRef.current);
+  };
+
+  const commitApplications = (next) => {
+    applicationsRef.current = next;
+    setApplications(next);
+  };
+
+  const patchApplication = (id, fields) =>
+    commitApplications(applicationsRef.current.map((app) => (app.id === id ? { ...app, ...fields } : app)));
+
+  const enqueue = (task) => {
+    const session = sessionRef.current;
+    const isCurrent = () => session === sessionRef.current && Boolean(profileRef.current);
+    const run = queueRef.current.then(() => (isCurrent() ? task(isCurrent) : { ok: false }));
+    queueRef.current = run.catch((err) => console.warn('[KaamKhojo sync]', err));
+    return run;
+  };
+
+  const pushProfile = async (isCurrent) => {
+    const sent = profileRef.current;
+    const result = await profileService.saveProfile(sent);
+    if (!isCurrent()) return result;
+    if (result.ok) {
+      patchProfile({
+        needsSync: false,
+        serverAuth: credentialsOf({ phone: sent.phone, password: sent.password }),
+        photoUrl: profileRef.current.photoRemoved ? null : result.profile.photoUrl || null
+      });
+    } else if (!result.rejected) {
+      patchProfile({ needsSync: true });
+    }
+    return result;
+  };
+
+  const pushPhoto = async (isCurrent) => {
+    const { photoData, photoRemoved } = profileRef.current;
+    if (photoData) {
+      const result = await profileService.uploadPhoto(profileRef.current, photoData);
+      // Skip if the worker picked another photo meanwhile: that one is next in the queue
+      if (result.ok && isCurrent() && profileRef.current.photoData === photoData) {
+        patchProfile({ photoData: null, photoUrl: result.photoUrl });
+      }
+      return result;
+    }
+    if (photoRemoved) {
+      const result = await profileService.deletePhoto(profileRef.current);
+      if (result.ok && isCurrent()) patchProfile({ photoRemoved: false });
+      return result;
+    }
+    return { ok: true };
+  };
+
+  const pushApplication = async (app, isCurrent) => {
+    const [, contractorJobId] = SYNCED_JOB_ID.exec(app.jobId) || [];
+    const result = await profileService.submitApplication(profileRef.current, contractorJobId || app.jobId);
+    if (!isCurrent()) return;
+    if (result.ok) {
+      patchApplication(app.id, { syncState: 'sent', serverId: result.application._id });
+    } else if (result.code === 'JOB_NOT_FOUND' && !contractorJobId) {
+      patchApplication(app.id, { syncState: 'local' }); // built-in sample job, no real contractor
+    }
+  };
+
+  const pullApplications = async (isCurrent) => {
+    const result = await profileService.getMyApplications(profileRef.current);
+    if (!result.ok || !isCurrent()) return;
+
+    const fromServer = new Map(result.applications.map((app) => [app._id, app]));
+    const known = applicationsRef.current.map((app) => {
+      const latest = fromServer.get(app.serverId);
+      if (!latest) return app;
+      fromServer.delete(app.serverId);
+      return {
+        ...app,
+        status: latest.status,
+        statusHi: latest.statusHi || app.statusHi,
+        statusDesc: latest.statusDesc || app.statusDesc
+      };
+    });
+    // Applied from another phone
+    const added = [...fromServer.values()].map((app) => ({
+      id: app._id,
+      serverId: app._id,
+      syncState: 'sent',
+      jobId: app.jobId,
+      jobTitle: app.jobTitle,
+      contractorName: app.contractorName,
+      siteContact: app.contractorPhone,
+      location: app.location,
+      dailyWage: app.dailyWage,
+      appliedDate: String(app.createdAt).split('T')[0],
+      status: app.status,
+      statusHi: app.statusHi,
+      statusDesc: app.statusDesc
+    }));
+    commitApplications([...added, ...known]);
+  };
+
+  const syncWithServer = () =>
+    enqueue(async (isCurrent) => {
+      if (profileRef.current.needsSync) await pushProfile(isCurrent);
+      if (isCurrent()) await pushPhoto(isCurrent);
+      for (const app of applicationsRef.current.filter((a) => a.syncState === 'pending')) {
+        if (isCurrent()) await pushApplication(app, isCurrent);
+      }
+      if (isCurrent()) await pullApplications(isCurrent);
+    });
+
+  useEffect(() => {
+    if (!profile?.phone) return undefined;
+    syncWithServer();
+    window.addEventListener('online', syncWithServer);
+    return () => window.removeEventListener('online', syncWithServer);
+  }, [profile?.phone]);
+
   // Apply for a job
   const applyForJob = (job) => {
-    // Check if already applied
-    const existing = applications.find(app => app.jobId === job.id);
+    const jobId = job._id || job.id;
+    const existing = applicationsRef.current.find((app) => app.jobId === jobId);
     if (existing) {
       return { success: false, alreadyApplied: true, application: existing };
     }
 
+    const worker = profileRef.current;
     const newApplication = {
       id: `app-${Date.now()}`,
-      jobId: job.id,
+      jobId,
+      syncState: 'pending',
+      workerName: worker?.name,
+      workerPhone: worker?.phone,
+      skill: worker?.primarySkillLabel || worker?.primarySkill,
+      experience: worker?.experience,
       jobTitle: job.title,
       contractorName: job.contractor.name,
       location: job.location,
@@ -105,30 +246,48 @@ export const WorkerProvider = ({ children }) => {
       siteContact: job.contractor.phone
     };
 
-    setApplications(prev => [newApplication, ...prev]);
+    commitApplications([newApplication, ...applicationsRef.current]);
+    enqueue((isCurrent) => pushApplication(newApplication, isCurrent));
     return { success: true, application: newApplication };
   };
 
-  const updateProfile = async (updatedFields) => {
-    const updated = {
-      ...(profile || {}),
+  // Resolves to { ok } or { ok: false, rejected, message }. A rejected change is undone.
+  const updateProfile = (updatedFields) => {
+    const previous = profileRef.current;
+    commitProfile({
+      ...(previous || {}),
       ...updatedFields,
-      ...(referredBy && !profile?.referredBy ? { referredBy } : {})
-    };
-    setProfile(updated);
-    // Explicitly send POST request to MongoDB backend API
-    await profileService.saveProfile(updated);
+      needsSync: true,
+      ...(referredBy && !previous?.referredBy ? { referredBy } : {})
+    });
+
+    const saved = enqueue(async (isCurrent) => {
+      const result = await pushProfile(isCurrent);
+      if (result.rejected && isCurrent()) commitProfile(previous);
+      return result;
+    });
+    enqueue(pushPhoto);
+    return saved;
+  };
+
+  // photoData: JPEG data URL, or null to remove the photo
+  const updatePhoto = (photoData) => {
+    patchProfile(
+      photoData
+        ? { photoData, photoRemoved: false }
+        : { photoData: null, photoUrl: null, photoRemoved: true }
+    );
+    return enqueue(pushPhoto);
   };
 
   const logout = () => {
-    setProfile(null);
-    localStorage.removeItem('kk_worker_profile');
-    localStorage.removeItem('kk_applications');
-    setApplications([]);
+    sessionRef.current += 1;
+    commitProfile(null);
+    commitApplications([]);
   };
 
   const hasApplied = (jobId) => {
-    return applications.some(app => app.jobId === jobId);
+    return Boolean(jobId) && applications.some(app => app.jobId === jobId);
   };
 
   return (
@@ -140,6 +299,8 @@ export const WorkerProvider = ({ children }) => {
         setAppMode,
         profile,
         updateProfile,
+        updatePhoto,
+        syncWithServer,
         logout,
         userLocation,
         setUserLocation,

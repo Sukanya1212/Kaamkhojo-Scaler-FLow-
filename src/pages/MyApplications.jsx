@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Briefcase,
@@ -24,8 +24,13 @@ import { useWorker } from '../context/WorkerContext';
  */
 export default function MyApplications() {
   const navigate = useNavigate();
-  const { applications, language } = useWorker();
+  const { applications, language, syncWithServer } = useWorker();
   const isHi = language === 'hi-IN';
+
+  // Contractors may have accepted or rejected since the last visit
+  useEffect(() => {
+    syncWithServer();
+  }, []);
 
   const getStatusBadge = (status) => {
     switch (status) {
@@ -134,8 +139,16 @@ export default function MyApplications() {
                   </span>
                 </div>
 
+                {app.syncState === 'pending' && (
+                  <p className="text-xs text-amber-900 bg-amber-50 p-2.5 rounded-xl border border-amber-200 font-hindi">
+                    {isHi
+                      ? 'अभी ठेकेदार तक नहीं पहुंचा। इंटरनेट मिलते ही भेज दिया जाएगा।'
+                      : 'Not sent yet. It will be sent when you are online.'}
+                  </p>
+                )}
+
                 {/* Status description explanation */}
-                {app.statusDesc && (
+                {app.statusDesc && app.syncState !== 'pending' && (
                   <p className="text-xs text-brandCharcoal/80 bg-brandBg p-2.5 rounded-xl border border-brandBorder/60 font-hindi leading-relaxed">
                     {app.statusDesc}
                   </p>

@@ -1,14 +1,62 @@
 import { sampleContractorJobs, defaultContractorProfile } from '../data/sampleContractorJobs.js';
-import { sampleJobs } from '../data/sampleJobs.js';
 import api from './api.js';
+import { credentialsOf, describeError, normalizePhone10, requestAs, requestWithAccount } from './accountApi.js';
 
 // Local storage keys
 const CONTRACTOR_JOBS_KEY = 'kk_contractor_jobs';
 const PUBLISHED_CROSS_JOBS_KEY = 'kk_published_worker_jobs';
 const CONTRACTOR_PROFILE_KEY = 'kk_contractor_profile';
 const CONTRACTOR_ACCOUNTS_KEY = 'kk_contractor_accounts';
+// Last applications received from the server, for the menu badge and offline viewing
+const RECEIVED_APPS_KEY = 'kk_contractor_received_applications';
+const PENDING_DELETES_KEY = 'kk_contractor_pending_deletes';
+const JOBS_RESET_FLAG_KEY = 'kk_jobs_blanked_v1';
+export const APPLICATIONS_UPDATED_EVENT = 'kk:applications-updated';
 
-const normalizePhone10 = (phone = '') => String(phone).replace(/\D/g, '').slice(-10);
+// One-time cleanup to blank previously posted jobs in browser storage
+const ensureInitialBlankReset = () => {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      if (!window.localStorage.getItem(JOBS_RESET_FLAG_KEY)) {
+        window.localStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify([]));
+        window.localStorage.setItem(PUBLISHED_CROSS_JOBS_KEY, JSON.stringify([]));
+        window.localStorage.setItem(JOBS_RESET_FLAG_KEY, '1');
+      }
+    }
+  } catch (e) {
+    // ignore storage errors
+  }
+};
+ensureInitialBlankReset();
+
+const postContractorProfile = ({ name, company, phone, password, location, serverAuth }) =>
+  requestAs(
+    { phone, password, serverAuth },
+    { method: 'post', url: '/contractor/profile', data: { name, company, phone, password, location }, timeout: 6000 }
+  );
+
+// Contractors see one "Pending" state; the server also has Applied and Viewed
+const toContractorStatus = (status) => (['Accepted', 'Rejected'].includes(status) ? status : 'Pending');
+
+const formatAppliedAt = (date) =>
+  new Date(date).toLocaleString('hi-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+const fromServerApplication = (app) => ({
+  id: app._id,
+  serverId: app._id,
+  workerName: app.workerName,
+  workerPhotoUrl: app.workerPhotoUrl,
+  phone: app.workerPhone,
+  skill: app.skill,
+  experience: app.experience,
+  status: toContractorStatus(app.status),
+  appliedAt: formatAppliedAt(app.createdAt),
+  jobId: app.clientJobId || app.jobId,
+  jobTitle: app.jobTitle,
+  jobLocation: app.location
+});
+
+const jobUploads = new Set(); // job ids being sent right now
 
 // Safe memory storage fallback for SSR/Node environments
 const memoryStorage = new Map();
@@ -48,13 +96,6 @@ export const contractorService = {
 
       const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
       let allJobs = stored ? JSON.parse(stored) : [];
-
-      // If user is the demo contractor (phone ending in 43210 or id contractor-1)
-      // and no jobs are stored yet, populate sampleContractorJobs for the demo account
-      if (allJobs.length === 0 && (currentPhone === '9876543210' || currentId === 'contractor-1')) {
-        allJobs = [...sampleContractorJobs];
-        safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(allJobs));
-      }
 
       // Filter strictly for this contractor: one contractor CANNOT see another contractor's jobs
       const myJobs = allJobs.filter(job => {
@@ -121,7 +162,8 @@ export const contractorService = {
       isFeatured: Boolean(jobData.isFeatured),
       boostPlan: jobData.boostPlan || 'free',
       smsBlast: jobData.smsBlast || { sent: false, recipientCount: 0 },
-      applications: []
+      applications: [],
+      needsSync: true
     };
 
     const updatedJobs = [newContractorJob, ...allJobs];
@@ -130,10 +172,31 @@ export const contractorService = {
     // CRITICAL REQUIREMENT: Sync into Worker Mode jobs dataset so workers can discover it!
     this.syncToWorkerDataset(newContractorJob);
 
-    // Fire-and-forget sync to backend API
-    api.post('/jobs', newContractorJob, { timeout: 2500 }).catch(() => {});
+    // Sent in the background; if it fails it is retried by fetchReceivedApplications
+    this.uploadJob(newContractorJob);
 
     return newContractorJob;
+  },
+
+  // Runs a server request as the logged-in contractor
+  request(config) {
+    const profile = this.getContractorProfile();
+    return requestWithAccount(profile, () => postContractorProfile(profile), config);
+  },
+
+  async uploadJob(job) {
+    if (jobUploads.has(job.id)) return;
+    jobUploads.add(job.id);
+    try {
+      const response = await this.request({ method: 'post', url: '/jobs', data: job, timeout: 30000 });
+      const isKept = this.updateJob(job.id, { needsSync: false, serverJobId: response.data.job._id });
+      // Deleted while it was still being sent
+      if (!isKept) await this.request({ method: 'delete', url: `/jobs/${response.data.job._id}` });
+    } catch (err) {
+      console.warn('[KaamKhojo] Job not sent yet:', describeError(err).code);
+    } finally {
+      jobUploads.delete(job.id);
+    }
   },
 
   // Sync contractor job to worker dataset
@@ -255,6 +318,59 @@ export const contractorService = {
     return { success: true, job: updatedJob, smsBlast };
   },
 
+  // Removes jobs from this device and remembers them until the server has deleted them too
+  removeLocalJobs(ids) {
+    const isRemoved = (id) => ids.includes(id);
+    const allJobs = JSON.parse(safeStorage.getItem(CONTRACTOR_JOBS_KEY) || '[]');
+    safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(allJobs.filter((j) => !isRemoved(j.id))));
+
+    const crossList = JSON.parse(safeStorage.getItem(PUBLISHED_CROSS_JOBS_KEY) || '[]');
+    const copyOf = (id) => String(id).replace(/^wjob-sync-(.+)-\d+$/, '$1');
+    safeStorage.setItem(PUBLISHED_CROSS_JOBS_KEY, JSON.stringify(crossList.filter((j) => !isRemoved(copyOf(j.id)))));
+
+    const phone = normalizePhone10(this.getContractorProfile()?.phone);
+    this.setPendingDeletes([...this.getPendingDeletes(), ...ids.map((id) => ({ id, phone }))]);
+  },
+
+  getPendingDeletes() {
+    return JSON.parse(safeStorage.getItem(PENDING_DELETES_KEY) || '[]');
+  },
+
+  setPendingDeletes(list) {
+    safeStorage.setItem(PENDING_DELETES_KEY, JSON.stringify(list));
+  },
+
+  // Sends remembered deletes. Whatever fails (no internet) is retried by fetchReceivedApplications
+  async sendPendingDeletes() {
+    const phone = normalizePhone10(this.getContractorProfile()?.phone);
+    for (const { id } of this.getPendingDeletes().filter((d) => d.phone === phone)) {
+      try {
+        await this.request({ method: 'delete', url: `/jobs/${encodeURIComponent(id)}` });
+      } catch (err) {
+        if (describeError(err).code !== 'NOT_YOUR_JOB') continue;
+      }
+      this.setPendingDeletes(this.getPendingDeletes().filter((d) => d.id !== id));
+    }
+  },
+
+  // Delete one posted job
+  deleteJob(id) {
+    this.removeLocalJobs([id]);
+    return this.sendPendingDeletes();
+  },
+
+  // Delete all jobs of the logged-in contractor (other contractors' jobs are not touched)
+  async clearAllPostedJobs() {
+    this.removeLocalJobs(this.getPostedJobs().map((j) => j.id));
+    try {
+      // Also covers jobs posted from another phone
+      await this.request({ method: 'delete', url: '/jobs' });
+    } catch (err) {
+      console.warn('[KaamKhojo] Jobs not deleted on server yet:', describeError(err).code);
+    }
+    return this.sendPendingDeletes();
+  },
+
   // Mark job as filled
   markJobFilled(id) {
     const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
@@ -282,16 +398,45 @@ export const contractorService = {
     return updated.find(j => j.id === id);
   },
 
-  // Get all received applications from workers for THIS contractor's jobs only
-  getReceivedApplications() {
-    const myJobs = this.getPostedJobs();
-    if (!myJobs || myJobs.length === 0) {
+  // Loads this contractor's applications from the server.
+  // Resolves to { ok } or { ok: false, message }; getReceivedApplications() then has the latest list.
+  async fetchReceivedApplications() {
+    const profile = this.getContractorProfile();
+    if (!profile) return { ok: true };
+    try {
+      await this.sendPendingDeletes();
+      for (const job of this.getPostedJobs().filter((j) => j.needsSync)) await this.uploadJob(job);
+      const response = await this.request({ method: 'get', url: '/contractor/applications', timeout: 30000 });
+      // Ignore the reply if the contractor logged out or switched account meanwhile
+      if (normalizePhone10(this.getContractorProfile()?.phone) !== normalizePhone10(profile.phone)) return { ok: true };
+      this.cacheServerApplications(response.data.applications.map(fromServerApplication));
+      return { ok: true };
+    } catch (err) {
+      return describeError(err);
+    }
+  },
+
+  cacheServerApplications(applications) {
+    const phone = normalizePhone10(this.getContractorProfile()?.phone);
+    safeStorage.setItem(RECEIVED_APPS_KEY, JSON.stringify({ phone, applications }));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event(APPLICATIONS_UPDATED_EVENT));
+  },
+
+  getCachedServerApplications() {
+    try {
+      const cache = JSON.parse(safeStorage.getItem(RECEIVED_APPS_KEY) || 'null');
+      return cache && cache.phone === normalizePhone10(this.getContractorProfile()?.phone) ? cache.applications : [];
+    } catch (e) {
       return [];
     }
+  },
 
-    let allApps = [];
+  // All applications for THIS contractor's jobs: from the server, demo jobs, and this browser's worker mode
+  getReceivedApplications() {
+    const allApps = [...this.getCachedServerApplications()];
+    const myJobs = this.getPostedJobs();
 
-    // 1. Gather embedded applications from THIS contractor's jobs
+    // 1. Applications embedded in demo jobs
     myJobs.forEach(job => {
       (job.applications || []).forEach(app => {
         allApps.push({
@@ -303,33 +448,31 @@ export const contractorService = {
       });
     });
 
-    // 2. Also incorporate worker applications submitted on site IF applied to THIS contractor's job
+    // 2. Worker applications made in this same browser that have not reached the server yet
     try {
-      const workerSubmitted = safeStorage.getItem('kk_applications');
-      if (workerSubmitted) {
-        const workerApps = JSON.parse(workerSubmitted);
-        const myJobIds = new Set(myJobs.map(j => j.id));
+      const workerApps = JSON.parse(safeStorage.getItem('kk_applications') || '[]');
+      const worker = JSON.parse(safeStorage.getItem('kk_worker_profile') || 'null');
 
-        workerApps.forEach(wApp => {
-          if (myJobIds.has(wApp.jobId) && !allApps.some(a => a.id === wApp.id)) {
-            const matchedJob = myJobs.find(j => j.id === wApp.jobId);
-            const workerProfileStr = safeStorage.getItem('kk_worker_profile');
-            const workerProfile = workerProfileStr ? JSON.parse(workerProfileStr) : null;
-            allApps.push({
-              id: wApp.id,
-              workerName: workerProfile?.name || 'Worker (कारीगर)',
-              skill: workerProfile?.primarySkillLabel || workerProfile?.primarySkill || 'Labour',
-              phone: workerProfile?.phone || '+91 98765 12345',
-              experience: workerProfile?.experience || '3 साल',
-              status: wApp.status || 'Pending',
-              appliedAt: wApp.appliedDateFormatted || 'अभी-अभी (Just now)',
-              jobId: wApp.jobId,
-              jobTitle: matchedJob?.title || wApp.jobTitle || 'Construction Work',
-              jobLocation: matchedJob?.location || wApp.location || 'Kanpur'
-            });
-          }
+      workerApps.forEach(wApp => {
+        if (wApp.syncState === 'sent') return;
+        const jobId = String(wApp.jobId).replace(/^wjob-sync-(.+)-\d+$/, '$1');
+        const matchedJob = myJobs.find(j => j.id === jobId || (j.serverJobId && j.serverJobId === jobId));
+        if (!matchedJob) return;
+        const isCurrentWorker = worker && normalizePhone10(worker.phone) === normalizePhone10(wApp.workerPhone);
+        allApps.unshift({
+          id: wApp.id,
+          workerName: wApp.workerName || 'Worker (कारीगर)',
+          workerPhotoUrl: isCurrentWorker ? worker.photoData || worker.photoUrl : null,
+          skill: wApp.skill || 'Labour',
+          phone: wApp.workerPhone || '',
+          experience: wApp.experience,
+          status: toContractorStatus(wApp.status),
+          appliedAt: wApp.appliedDateFormatted || 'अभी-अभी (Just now)',
+          jobId: matchedJob.id,
+          jobTitle: matchedJob.title,
+          jobLocation: matchedJob.location
         });
-      }
+      });
     } catch (e) {
       console.warn('Error reading worker applications:', e);
     }
@@ -337,7 +480,33 @@ export const contractorService = {
     return allApps;
   },
 
-  // Update status of an application (Accepted / Rejected / Pending)
+  // Posted jobs, each with the applications received for it
+  getPostedJobsWithApplications() {
+    const received = this.getReceivedApplications();
+    return this.getPostedJobs().map(job => {
+      const applications = received.filter(app => app.jobId === job.id);
+      return { ...job, applications, applicationsCount: applications.length || job.applicationsCount || 0 };
+    });
+  },
+
+  // Accept or reject. Resolves to { ok } or { ok: false, message }
+  async changeApplicationStatus(app, status) {
+    if (!app.serverId) {
+      this.updateApplicationStatus(app.id, status);
+      return { ok: true };
+    }
+    try {
+      await this.request({ method: 'patch', url: `/contractor/applications/${app.serverId}`, data: { status } });
+      this.cacheServerApplications(
+        this.getCachedServerApplications().map((a) => (a.serverId === app.serverId ? { ...a, status } : a))
+      );
+      return { ok: true };
+    } catch (err) {
+      return describeError(err);
+    }
+  },
+
+  // Update status of an application stored on this device (Accepted / Rejected / Pending)
   updateApplicationStatus(applicationId, newStatus) {
     const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
     let allJobs = stored ? JSON.parse(stored) : [];
@@ -414,6 +583,21 @@ export const contractorService = {
     }
   },
 
+  // Creates or updates the account on the server, then on this device.
+  // Resolves to { success, profile } or { success: false, message }
+  async registerContractor(profileData) {
+    let { serverAuth } = profileData;
+    try {
+      await postContractorProfile(profileData);
+      serverAuth = credentialsOf({ phone: profileData.phone, password: profileData.password });
+    } catch (err) {
+      const { rejected, message } = describeError(err);
+      if (rejected) return { success: false, message };
+      // Offline: keep it on this device, the next server request creates the account
+    }
+    return { success: true, profile: this.saveContractorProfile({ ...profileData, serverAuth }) };
+  },
+
   saveContractorProfile(profileData) {
     const cleanPhone = normalizePhone10(profileData.phone);
     const profile = {
@@ -425,7 +609,8 @@ export const contractorService = {
       location: profileData.location || profileData.city || 'Kanpur',
       verified: true,
       rating: 4.8,
-      createdAt: profileData.createdAt || new Date().toISOString()
+      createdAt: profileData.createdAt || new Date().toISOString(),
+      serverAuth: profileData.serverAuth
     };
 
     // Save active session
@@ -446,9 +631,35 @@ export const contractorService = {
     return profile;
   },
 
-  loginContractor(phone, password) {
+  async loginContractor(phone, password) {
     const cleanPhone = normalizePhone10(phone);
     const cleanPass = String(password || '').trim();
+
+    // 0. Server account, so login works from any phone
+    try {
+      const response = await api.post(
+        '/contractor/login',
+        { phone: cleanPhone, password: cleanPass },
+        { timeout: 6000 }
+      );
+      const saved = this.getSavedContractorAccounts().find((a) => normalizePhone10(a.phone) === cleanPhone);
+      const { _id, name, company, location, createdAt } = response.data.profile;
+      const profile = this.saveContractorProfile({
+        id: saved?.id || _id,
+        name,
+        company,
+        location,
+        createdAt,
+        phone: cleanPhone,
+        password: cleanPass,
+        serverAuth: { phone: cleanPhone, password: cleanPass }
+      });
+      return { success: true, profile };
+    } catch (err) {
+      const { rejected, message } = describeError(err);
+      if (rejected) return { success: false, message };
+      // Offline, or never saved on the server: use the account on this device
+    }
 
     // 1. Check active session + persistent accounts registry
     const active = this.getContractorProfile();
@@ -483,6 +694,7 @@ export const contractorService = {
   logoutContractor() {
     // Only clear active session; keep kk_contractor_accounts intact so re-login works
     if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(RECEIVED_APPS_KEY); // holds workers' phone numbers
       window.localStorage.removeItem(CONTRACTOR_PROFILE_KEY);
     } else {
       safeStorage.setItem(CONTRACTOR_PROFILE_KEY, '');

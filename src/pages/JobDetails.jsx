@@ -59,7 +59,7 @@ export default function JobDetails() {
 
   const { isListening, transcript, startListening, stopListening } = useVoice(language);
 
-  const alreadyApplied = job ? hasApplied(job.id) : false;
+  const alreadyApplied = job ? hasApplied(job._id || job.id) : false;
 
   useEffect(() => {
     let isMounted = true;

@@ -40,6 +40,7 @@ export default function ContractorProfile() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [profileModalMode, setProfileModalMode] = useState('voice');
   const [saveToast, setSaveToast] = useState(false);
+  const [saveError, setSaveError] = useState(null);
 
   const [formData, setFormData] = useState({
     name: profile?.name || '',
@@ -63,9 +64,10 @@ export default function ContractorProfile() {
     }
   }, []);
 
-  const handleSave = (e) => {
+  const handleSave = async (e) => {
     e.preventDefault();
-    const updated = contractorService.saveContractorProfile({
+    setSaveError(null);
+    const result = await contractorService.registerContractor({
       ...profile,
       name: formData.name.trim(),
       company: formData.company.trim(),
@@ -73,7 +75,11 @@ export default function ContractorProfile() {
       location: formData.location.trim(),
       password: formData.password || profile?.password || '1234'
     });
-    setProfile(updated);
+    if (!result.success) {
+      setSaveError(result.message);
+      return;
+    }
+    setProfile(result.profile);
     setIsEditing(false);
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 3000);
@@ -131,6 +137,12 @@ export default function ContractorProfile() {
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-bold flex items-center gap-2 animate-fade-in">
           <CheckCircle className="w-4 h-4 text-emerald-600" />
           <span>{isHi ? 'प्रोफ़ाइल सफलतापूर्वक सेव हो गई!' : 'Profile updated successfully!'}</span>
+        </div>
+      )}
+
+      {saveError && (
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 text-brandRed rounded-2xl text-xs font-bold">
+          {saveError}
         </div>
       )}
 

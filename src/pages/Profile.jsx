@@ -21,6 +21,7 @@ import TTSButton from '../components/voice/TTSButton';
 import { useWorker } from '../context/WorkerContext';
 import VoiceProfileModal from '../components/profile/VoiceProfileModal';
 import ManualProfileModal from '../components/profile/ManualProfileModal';
+import PhotoPicker from '../components/profile/PhotoPicker';
 import LoginModal from '../components/common/LoginModal';
 
 /**
@@ -31,7 +32,7 @@ import LoginModal from '../components/common/LoginModal';
  */
 export default function Profile() {
   const navigate = useNavigate();
-  const { profile, updateProfile, logout, language } = useWorker();
+  const { profile, updateProfile, updatePhoto, logout, language } = useWorker();
   const isHi = language === 'hi-IN';
 
   const [isEditing, setIsEditing] = useState(false);
@@ -49,6 +50,7 @@ export default function Profile() {
     availabilityLabel: 'Available for work'
   });
   const [saveToast, setSaveToast] = useState(false);
+  const [saveError, setSaveError] = useState(null);
 
   // Modals for creating profile directly from Profile tab
   const [showVoiceModal, setShowVoiceModal] = useState(false);
@@ -61,9 +63,10 @@ export default function Profile() {
     let score = 0;
     if (p.name && p.name.trim()) score += 25;
     if (p.phone && p.phone.trim()) score += 25;
-    if (p.primarySkill && p.primarySkill.trim()) score += 25;
-    if (p.preferredLocation && p.preferredLocation.trim()) score += 15;
+    if (p.primarySkill && p.primarySkill.trim()) score += 20;
+    if (p.preferredLocation && p.preferredLocation.trim()) score += 10;
     if (p.experience && p.experience.trim()) score += 10;
+    if (p.photoData || p.photoUrl) score += 10;
     return Math.min(score, 100);
   };
 
@@ -99,29 +102,57 @@ export default function Profile() {
   const handleAvailabilityChange = async (optId) => {
     const opt = availabilityOptions.find(o => o.id === optId);
     const updated = {
-      ...profile,
       availability: optId,
       availabilityLabel: isHi ? opt.labelHi : opt.labelEn
     };
     await updateProfile(updated);
   };
 
-  const handleSave = (e) => {
-    e.preventDefault();
-    updateProfile(formData);
-    setIsEditing(false);
+  const showSaved = () => {
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 3000);
   };
 
+  const toggleEditing = () => {
+    setFormData(profile);
+    setSaveError(null);
+    setIsEditing(!isEditing);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    setSaveError(null);
+    // Only the fields on this form: the photo is saved separately
+    const { name, phone, primarySkill, primarySkillLabel, experience, preferredLocation } = formData;
+    const result = await updateProfile({ name, phone, primarySkill, primarySkillLabel, experience, preferredLocation });
+    if (result.rejected) {
+      setSaveError(result.message);
+      return;
+    }
+    setIsEditing(false);
+    showSaved();
+  };
+
+  const handlePhotoChange = async (photoData) => {
+    setSaveError(null);
+    const result = await updatePhoto(photoData);
+    if (result.ok) {
+      showSaved();
+    } else {
+      setSaveError(
+        isHi
+          ? 'बदलाव इस फ़ोन पर सेव है। इंटरनेट मिलते ही अपने आप भेज दिया जाएगा।'
+          : 'Saved on this phone. It will be sent automatically when you are back online.'
+      );
+    }
+  };
+
   const handleProfileCreated = (newProfile) => {
-    updateProfile(newProfile);
     setFormData(newProfile);
     setShowVoiceModal(false);
     setShowManualModal(false);
     setShowLoginModal(false);
-    setSaveToast(true);
-    setTimeout(() => setSaveToast(false), 3000);
+    showSaved();
   };
 
   const ttsText = profile
@@ -145,7 +176,7 @@ export default function Profile() {
           <div className="flex items-center gap-2">
             <TTSButton text={ttsText} size="compact" />
             <button
-              onClick={() => setIsEditing(!isEditing)}
+              onClick={toggleEditing}
               className="inline-flex items-center gap-1 text-xs font-semibold px-3 py-1.5 rounded-full border border-brandBorder bg-brandSurface hover:border-secondary transition-colors"
             >
               <Edit2 className="w-3.5 h-3.5 text-primary" />
@@ -167,6 +198,12 @@ export default function Profile() {
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl text-xs font-bold flex items-center gap-2">
           <CheckCircle className="w-4 h-4 text-emerald-600" />
           <span>{isHi ? 'प्रोफ़ाइल सफलतापूर्वक सेव हो गई!' : 'Profile saved successfully!'}</span>
+        </div>
+      )}
+
+      {saveError && (
+        <div role="alert" className="p-3 bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl text-xs font-bold">
+          {saveError}
         </div>
       )}
 
@@ -306,11 +343,14 @@ export default function Profile() {
       ) : (
         /* ACTIVE PROFILE VIEW */
         <div className="bg-brandSurface border border-brandBorder rounded-3xl p-5 shadow-card space-y-4">
-          {/* Avatar & Name */}
+          {/* Photo & Name */}
+          <PhotoPicker
+            name={profile.name}
+            photo={profile.photoData || profile.photoUrl}
+            isHi={isHi}
+            onChange={handlePhotoChange}
+          />
           <div className="flex items-center gap-3.5 pb-3 border-b border-brandBorder">
-            <div className="w-14 h-14 rounded-2xl bg-primary text-white flex items-center justify-center font-bold text-xl shadow-subtle shrink-0">
-              {profile.name.charAt(0)}
-            </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="text-base font-bold text-brandCharcoal font-hindi">

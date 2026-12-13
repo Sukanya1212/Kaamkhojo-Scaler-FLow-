@@ -276,8 +276,9 @@ export default function ContractorProfileModal({
         const savedMsg = isHi
           ? 'बधाई हो! आपकी ठेकेदार प्रोफ़ाइल सेव हो गई है।'
           : 'Congratulations! Your contractor profile has been saved.';
-        speak(savedMsg, isHi ? 'hi-IN' : 'en-IN');
-        handleSaveProfile(formDataRef.current);
+        handleSaveProfile(formDataRef.current).then((isSaved) => {
+          if (isSaved) speak(savedMsg, isHi ? 'hi-IN' : 'en-IN');
+        });
         return;
       }
       if (isRejectIntent(cleaned)) {
@@ -394,19 +395,27 @@ export default function ContractorProfileModal({
 
   if (!isOpen) return null;
 
-  const handleSaveProfile = (dataToSave) => {
-    const newProfile = contractorService.saveContractorProfile({
+  const handleSaveProfile = async (dataToSave) => {
+    setErrorMsg(null);
+    setLoading(true);
+    const result = await contractorService.registerContractor({
       name: dataToSave.name.trim(),
       company: dataToSave.company.trim() || `${dataToSave.name.trim()} Construction`,
       phone: dataToSave.phone.trim(),
       password: dataToSave.password || '1234',
       location: dataToSave.city || 'Kanpur'
     });
+    setLoading(false);
 
+    if (!result.success) {
+      setErrorMsg(result.message);
+      return false;
+    }
     if (onProfileSuccess) {
-      onProfileSuccess(newProfile);
+      onProfileSuccess(result.profile);
     }
     onClose();
+    return true;
   };
 
   const handleManualSubmit = (e) => {
@@ -429,7 +438,7 @@ export default function ContractorProfileModal({
     handleSaveProfile(formData);
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg(null);
 
@@ -443,7 +452,7 @@ export default function ContractorProfileModal({
     }
 
     setLoading(true);
-    const result = contractorService.loginContractor(loginData.phone.trim(), loginData.password);
+    const result = await contractorService.loginContractor(loginData.phone.trim(), loginData.password);
     setLoading(false);
 
     if (result.success) {
@@ -750,7 +759,8 @@ export default function ContractorProfileModal({
                 <button
                   type="button"
                   onClick={() => handleSaveProfile(formData)}
-                  className="w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-subtle flex items-center justify-center gap-1.5 active:scale-95 transition-all"
+                  disabled={loading}
+                  className="disabled:opacity-60 w-full py-3 rounded-xl bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-subtle flex items-center justify-center gap-1.5 active:scale-95 transition-all"
                 >
                   <CheckCircle className="w-4 h-4" />
                   <span>{isHi ? 'हाँ, प्रोफ़ाइल सेव करें' : 'Confirm & Save Profile'}</span>

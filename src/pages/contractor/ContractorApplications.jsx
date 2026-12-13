@@ -12,9 +12,11 @@ import {
   ShieldCheck,
   Search,
   Filter,
-  Check
+  Check,
+  RefreshCw
 } from 'lucide-react';
 import TTSButton from '../../components/voice/TTSButton';
+import WorkerAvatar from '../../components/common/WorkerAvatar';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
 
@@ -36,8 +38,12 @@ export default function ContractorApplications() {
   const [filterStatus, setFilterStatus] = useState('All');
   const [actionFeedback, setActionFeedback] = useState(null);
 
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+
   useEffect(() => {
     loadApplications();
+    refreshApplications();
   }, []);
 
   const loadApplications = () => {
@@ -45,8 +51,29 @@ export default function ContractorApplications() {
     setApplications(apps);
   };
 
-  const handleStatusChange = (appId, newStatus, workerName) => {
-    contractorService.updateApplicationStatus(appId, newStatus);
+  const refreshApplications = async () => {
+    setIsLoading(true);
+    const result = await contractorService.fetchReceivedApplications();
+    setIsLoading(false);
+    loadApplications();
+    setErrorMsg(
+      result.ok
+        ? null
+        : (result.rejected && result.message) ||
+            (isHi
+              ? 'नए आवेदन लोड नहीं हो पाए। इंटरनेट जांचें और दोबारा कोशिश करें।'
+              : 'Could not load new applications. Check your internet and try again.')
+    );
+  };
+
+  const handleStatusChange = async (app, newStatus) => {
+    const { workerName } = app;
+    const result = await contractorService.changeApplicationStatus(app, newStatus);
+    if (!result.ok) {
+      setErrorMsg(isHi ? 'बदलाव सेव नहीं हुआ। कृपया दोबारा कोशिश करें।' : 'Change not saved. Please try again.');
+      return;
+    }
+    setErrorMsg(null);
     loadApplications();
     const message = newStatus === 'Accepted'
       ? (isHi ? `${workerName} का आवेदन स्वीकार कर लिया गया!` : `Accepted ${workerName}'s application!`)
@@ -99,8 +126,25 @@ export default function ContractorApplications() {
           </p>
         </div>
 
-        <TTSButton text={ttsSummary} label={isHi ? 'सुनें' : 'Listen'} size="compact" />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={refreshApplications}
+            disabled={isLoading}
+            title={isHi ? 'ताज़ा करें' : 'Refresh'}
+            className="p-1.5 rounded-full text-primary bg-brandSurface border border-brandBorder"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+          </button>
+          <TTSButton text={ttsSummary} label={isHi ? 'सुनें' : 'Listen'} size="compact" />
+        </div>
       </div>
+
+      {errorMsg && (
+        <div role="alert" className="p-3 bg-red-50 border border-red-200 text-brandRed rounded-2xl text-xs font-bold">
+          {errorMsg}
+        </div>
+      )}
 
       {/* Action Toast Feedback */}
       {actionFeedback && (
@@ -176,10 +220,12 @@ export default function ContractorApplications() {
                 {/* Top Row: Worker Avatar, Name & Status Badge */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
-                    {/* Worker Initial Avatar */}
-                    <div className="w-11 h-11 rounded-2xl bg-primary text-white flex items-center justify-center font-bold text-base shadow-xs shrink-0">
-                      {app.workerName.charAt(0)}
-                    </div>
+                    <WorkerAvatar
+                      name={app.workerName}
+                      src={app.workerPhotoUrl}
+                      zoomable
+                      className="w-14 h-14 text-xl"
+                    />
                     <div>
                       <div className="flex items-center gap-1.5">
                         <h2 className="text-sm font-bold text-brandCharcoal font-hindi">
@@ -244,7 +290,7 @@ export default function ContractorApplications() {
                     {app.status !== 'Accepted' && (
                       <button
                         type="button"
-                        onClick={() => handleStatusChange(app.id, 'Accepted', app.workerName)}
+                        onClick={() => handleStatusChange(app, 'Accepted')}
                         className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-subtle active:scale-95 transition-all"
                       >
                         <Check className="w-3.5 h-3.5" />
@@ -255,7 +301,7 @@ export default function ContractorApplications() {
                     {app.status !== 'Rejected' && (
                       <button
                         type="button"
-                        onClick={() => handleStatusChange(app.id, 'Rejected', app.workerName)}
+                        onClick={() => handleStatusChange(app, 'Rejected')}
                         className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-gray-100 hover:bg-red-50 text-gray-700 hover:text-red-600 border border-brandBorder text-xs font-semibold active:scale-95 transition-all"
                       >
                         <XCircle className="w-3.5 h-3.5" />
