@@ -20,6 +20,15 @@ import { useVoice } from '../hooks/useVoice';
 import { parseSpokenQuery } from '../services/intentService';
 import { SUPPORTED_CITIES } from '../data/cities';
 
+const TACTILE_SKILL_CHIPS = [
+  { key: 'rajmistri', labelHi: 'राजमिस्त्री', labelEn: 'Mason' },
+  { key: 'labour', labelHi: 'मजदूर', labelEn: 'Labour' },
+  { key: 'plumber', labelHi: 'प्लंबर', labelEn: 'Plumber' },
+  { key: 'painter', labelHi: 'पेंटर', labelEn: 'Painter' },
+  { key: 'carpenter', labelHi: 'बढ़ई', labelEn: 'Carpenter' },
+  { key: 'electrician', labelHi: 'इलेक्ट्रीशियन', labelEn: 'Electrician' }
+];
+
 /**
  * Screen 3: Job Search Results
  * Shows matching job listings with prominent wage info,
@@ -34,7 +43,9 @@ export default function JobResults() {
 
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filterMinWage, setFilterMinWage] = useState(activeVoiceSearch.minWage || null);
+  const [filterMinWage, setFilterMinWage] = useState(activeVoiceSearch.minWage || 0);
+  const [filterRadius, setFilterRadius] = useState(activeVoiceSearch.radius || 10);
+  const [showSliders, setShowSliders] = useState(true);
   const [isRefiningVoice, setIsRefiningVoice] = useState(false);
 
   const { isListening, transcript, startListening, stopListening, setTranscript } = useVoice(language);
@@ -47,8 +58,8 @@ export default function JobResults() {
       const results = await jobService.getJobs({
         skill: activeVoiceSearch.skill,
         location: activeCity,
-        radius: activeVoiceSearch.radius,
-        minWage: filterMinWage
+        radius: filterRadius,
+        minWage: filterMinWage > 0 ? filterMinWage : null
       });
 
       if (isMounted) {
@@ -109,7 +120,7 @@ export default function JobResults() {
     return () => {
       isMounted = false;
     };
-  }, [activeVoiceSearch.skill, activeCity, activeVoiceSearch.radius, filterMinWage]);
+  }, [activeVoiceSearch.skill, activeCity, filterRadius, filterMinWage]);
 
   // Handle voice refinement command (e.g. "Sirf ₹700 se zyada wali jobs dikhao")
   useEffect(() => {
@@ -167,10 +178,10 @@ export default function JobResults() {
           {activeCity && (
             <span className="text-xs font-semibold bg-brandBg border border-brandBorder text-brandCharcoal px-2.5 py-1 rounded-full flex items-center gap-1">
               <MapPin className="w-3 h-3 text-primary" />
-              {activeCity} ({activeVoiceSearch.radius || 5} {isHi ? 'किमी' : 'km'})
+              {activeCity} ({filterRadius} {isHi ? 'किमी' : 'km'})
             </span>
           )}
-          {filterMinWage && (
+          {filterMinWage > 0 && (
             <span className="text-xs font-semibold bg-brandAccent/60 border border-brandAccent text-primary-dark px-2.5 py-1 rounded-full">
               {isHi ? 'न्यूनतम: ' : 'Min: '}₹{filterMinWage}+
             </span>
@@ -202,6 +213,137 @@ export default function JobResults() {
         </div>
       </div>
 
+        {/* Tactile Fallback: One-Tap Skill Chips & Slider Filters (Works in Noisy Places) */}
+        <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold text-brandCharcoal flex items-center gap-1.5">
+              <SlidersHorizontal className="w-3.5 h-3.5 text-primary" />
+              <span>{isHi ? 'हुनर चुनें (1-टैप फ़िल्टर)' : 'One-Tap Skill Chips & Filters'}</span>
+            </span>
+            {(activeVoiceSearch.skill || filterMinWage > 0 || filterRadius !== 10) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterMinWage(0);
+                  setFilterRadius(10);
+                  setActiveVoiceSearch((prev) => ({
+                    ...prev,
+                    skill: null,
+                    skillLabel: null,
+                    radius: 10,
+                    minWage: null
+                  }));
+                }}
+                className="text-[11px] font-bold text-primary hover:underline"
+              >
+                {isHi ? 'रीसेट करें' : 'Reset'}
+              </button>
+            )}
+          </div>
+
+          {/* One-Tap Skill Chips */}
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() =>
+                setActiveVoiceSearch((prev) => ({ ...prev, skill: null, skillLabel: null }))
+              }
+              className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 ${
+                !activeVoiceSearch.skill
+                  ? 'bg-primary text-white border-primary shadow-xs'
+                  : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
+              }`}
+            >
+              {isHi ? 'सभी' : 'All'}
+            </button>
+
+            {TACTILE_SKILL_CHIPS.map((chip) => {
+              const selected = activeVoiceSearch.skill === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() =>
+                    setActiveVoiceSearch((prev) => ({
+                      ...prev,
+                      skill: selected ? null : chip.key,
+                      skillLabel: selected ? null : (isHi ? chip.labelHi : chip.labelEn)
+                    }))
+                  }
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-all active:scale-95 ${
+                    selected
+                      ? 'bg-primary text-white border-primary shadow-xs'
+                      : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
+                  }`}
+                >
+                  {isHi ? chip.labelHi : chip.labelEn}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Slider Filters: Minimum Daily Wage & Distance Radius */}
+          {showSliders && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-brandBorder/60">
+              {/* Minimum Daily Wage Slider */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-brandMuted">
+                    {isHi ? 'न्यूनतम दिहाड़ी' : 'Min Daily Wage'}
+                  </span>
+                  <span className="font-extrabold text-primary-dark">
+                    {filterMinWage > 0 ? `₹${filterMinWage}+` : (isHi ? 'कोई भी' : 'Any')}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="0"
+                  max="1200"
+                  step="50"
+                  value={filterMinWage}
+                  onChange={(e) => setFilterMinWage(Number(e.target.value))}
+                  className="w-full accent-primary cursor-pointer h-1.5 bg-brandBorder rounded-lg"
+                />
+                <div className="flex justify-between text-[9px] text-brandMuted font-medium">
+                  <span>₹0</span>
+                  <span>₹600</span>
+                  <span>₹1200</span>
+                </div>
+              </div>
+
+              {/* Distance Radius Slider */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-semibold text-brandMuted">
+                    {isHi ? 'दूरी का दायरा' : 'Distance Radius'}
+                  </span>
+                  <span className="font-extrabold text-primary-dark">
+                    {filterRadius} {isHi ? 'किमी' : 'km'}
+                  </span>
+                </div>
+                <input
+                  type="range"
+                  min="2"
+                  max="20"
+                  step="1"
+                  value={filterRadius}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setFilterRadius(val);
+                    setActiveVoiceSearch((prev) => ({ ...prev, radius: val }));
+                  }}
+                  className="w-full accent-primary cursor-pointer h-1.5 bg-brandBorder rounded-lg"
+                />
+                <div className="flex justify-between text-[9px] text-brandMuted font-medium">
+                  <span>2 km</span>
+                  <span>10 km</span>
+                  <span>20 km</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
           {/* बोलकर काम ढूंढें - Homepage Style Voice Search Box */}
           <div
             onClick={() => navigate('/voice-search')}
@@ -214,42 +356,9 @@ export default function JobResults() {
               {isHi ? 'बोलकर काम ढूंढें' : 'Speak to Find Jobs'}
             </h2>
             <p className="text-xs font-semibold text-brandMuted group-hover:text-primary transition-colors mt-0.5">
-              {isHi ? 'माइक दबाकर बोलें (Tap to speak in Hindi)' : 'Tap to speak in English'}
+              {isHi ? 'माइक दबाकर बोलें' : 'Tap to speak in English'}
             </p>
-
-            {/* Quick wage filter buttons */}
-                <div
-                  className="flex items-center justify-center gap-2 pt-3 mt-3 border-t border-brandBorder/60"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <span className="text-[11px] text-brandMuted font-medium">
-                    {isHi ? 'त्वरित फ़िल्टर:' : 'Filter:'}
-                  </span>
-                  {[600, 750, 900].map(wage => (
-                    <button
-                      key={wage}
-                      type="button"
-                      onClick={() => setFilterMinWage(filterMinWage === wage ? null : wage)}
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-all ${
-                        filterMinWage === wage
-                          ? 'bg-primary text-white border-primary shadow-xs'
-                          : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-secondary'
-                      }`}
-                    >
-                      ₹{wage}+
-                    </button>
-                  ))}
-          {filterMinWage && (
-            <button
-              type="button"
-              onClick={() => setFilterMinWage(null)}
-              className="text-[11px] text-brandRed hover:underline font-bold ml-1"
-            >
-              {isHi ? 'हटाएं' : 'Clear'}
-            </button>
-          )}
-        </div>
-      </div>
+          </div>
 
       {/* Loading Skeleton */}
       {loading && (
