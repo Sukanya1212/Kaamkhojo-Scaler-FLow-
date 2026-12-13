@@ -223,7 +223,8 @@ export default function JobPreview() {
                     </label>
                     <input
                       type="number"
-                      step="50"
+                      min="1"
+                      step="1"
                       value={w.dailyWage}
                       onChange={(e) => handleWorkerChange(index, 'dailyWage', e.target.value)}
                       className="w-full bg-brandSurface border border-brandBorder rounded-xl px-2.5 py-1 text-xs font-bold text-primary-dark focus:outline-none focus:border-secondary"

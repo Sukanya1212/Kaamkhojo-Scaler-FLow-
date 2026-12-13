@@ -219,7 +219,7 @@ export default function ManualJobForm({ onPreviewJob }) {
                     <input
                       type="number"
                       min="1"
-                      step="50"
+                      step="1"
                       value={worker.dailyWage}
                       onChange={(e) => {
                         const raw = e.target.value;
