@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { profileService } from '../services/profileService';
 import { credentialsOf } from '../services/accountApi';
+import { notificationService } from '../services/notificationService';
+import { playEarcon } from '../services/voiceService';
 
 // "wjob-sync-<contractor job id>-<n>" is this browser's own copy of a contractor's job
 const SYNCED_JOB_ID = /^wjob-sync-(.+)-\d+$/;
@@ -280,10 +282,80 @@ export const WorkerProvider = ({ children }) => {
     return enqueue(pushPhoto);
   };
 
+  // Skill-matched job notifications
+  const [notifications, setNotifications] = useState([]);
+  const [latestIncomingAlert, setLatestIncomingAlert] = useState(null);
+  const seenNotifIdsRef = useRef(
+    new Set(JSON.parse(localStorage.getItem('kk_seen_notif_ids') || '[]'))
+  );
+
+  const unreadNotificationCount = notifications.filter((n) => !n.read).length;
+
+  const refreshNotifications = async () => {
+    const activeProfile = profileRef.current;
+    if (!activeProfile?.phone) return;
+    const data = await notificationService.getNotifications(activeProfile);
+    if (!data) return;
+
+    const list = data.notifications || [];
+    setNotifications(list);
+
+    // Find brand-new unread notifications we haven't alerted on yet
+    const freshUnread = list.filter((n) => !n.read && !seenNotifIdsRef.current.has(String(n._id)));
+    if (freshUnread.length > 0) {
+      freshUnread.forEach((n) => seenNotifIdsRef.current.add(String(n._id)));
+      try {
+        const recentIds = [...seenNotifIdsRef.current].slice(-50);
+        localStorage.setItem('kk_seen_notif_ids', JSON.stringify(recentIds));
+      } catch (e) {}
+
+      const newest = freshUnread[0];
+      playEarcon('success');
+      setLatestIncomingAlert(newest);
+      notificationService.showBrowserNotification(newest, language === 'hi-IN');
+    }
+  };
+
+  useEffect(() => {
+    if (!profile?.phone || appMode !== 'worker') {
+      if (!profile?.phone) setNotifications([]);
+      return undefined;
+    }
+
+    refreshNotifications();
+    const interval = setInterval(refreshNotifications, 15000);
+    const onFocus = () => refreshNotifications();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [profile?.phone, appMode, language]);
+
+  const markNotificationAsRead = async (notifId) => {
+    setNotifications((prev) =>
+      prev.map((n) => (n._id === notifId ? { ...n, read: true } : n))
+    );
+    if (latestIncomingAlert?._id === notifId) {
+      setLatestIncomingAlert(null);
+    }
+    await notificationService.markRead(profileRef.current, notifId);
+  };
+
+  const markAllNotificationsAsRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setLatestIncomingAlert(null);
+    await notificationService.markAllRead(profileRef.current);
+  };
+
+  const dismissIncomingAlert = () => setLatestIncomingAlert(null);
+
   const logout = () => {
     sessionRef.current += 1;
     commitProfile(null);
     commitApplications([]);
+    setNotifications([]);
+    setLatestIncomingAlert(null);
   };
 
   const hasApplied = (jobId) => {
@@ -312,7 +384,14 @@ export const WorkerProvider = ({ children }) => {
         feedbackMessage,
         setFeedbackMessage,
         referredBy,
-        setReferredBy
+        setReferredBy,
+        notifications,
+        unreadNotificationCount,
+        latestIncomingAlert,
+        dismissIncomingAlert,
+        markNotificationAsRead,
+        markAllNotificationsAsRead,
+        refreshNotifications
       }}
     >
       {children}

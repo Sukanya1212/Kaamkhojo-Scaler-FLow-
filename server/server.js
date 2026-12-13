@@ -16,7 +16,11 @@ import {
   getPhoto,
   idOf,
   listApplications,
+  listNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
   memory,
+  notifyMatchingWorkers,
   publicAccount,
   savePhoto,
   setApplicationStatus,
@@ -195,14 +199,16 @@ app.post('/api/jobs', requireAccount('contractor'), async (req, res) => {
     if (db.connected) {
       const newJob = new Job(formattedJob);
       const saved = await newJob.save();
-      return res.status(201).json({ success: true, job: saved });
+      const notifiedWorkersCount = await notifyMatchingWorkers(saved);
+      return res.status(201).json({ success: true, job: saved, notifiedWorkersCount });
     }
 
     // In-memory fallback
     const id = `job-${Date.now()}`;
     const newEntry = { _id: id, id, ...formattedJob, createdAt: new Date() };
     memoryJobs.unshift(newEntry);
-    res.status(201).json({ success: true, job: newEntry });
+    const notifiedWorkersCount = await notifyMatchingWorkers(newEntry);
+    res.status(201).json({ success: true, job: newEntry, notifiedWorkersCount });
   } catch (err) {
     res.status(err.status || 400).json({ success: false, code: err.code, error: err.message });
   }
@@ -472,6 +478,23 @@ app.delete('/api/jobs/:id', requireAccount('contractor'), route(async (req, res)
   if (job && job.contractor.id !== contractorId) throw new HttpError(403, 'NOT_YOUR_JOB', 'This job belongs to another contractor');
   if (job) await deleteJobs(contractorId, idOf(job));
   res.json({ success: true }); // already deleted is fine, so a retry is safe
+}));
+
+// 14. Worker Skill-Matched Job Notifications
+app.get('/api/notifications', requireAccount('worker'), route(async (req, res) => {
+  const notifications = await listNotifications(idOf(req.account));
+  const unreadCount = notifications.filter((n) => !n.read).length;
+  res.json({ success: true, unreadCount, notifications });
+}));
+
+app.patch('/api/notifications/read-all', requireAccount('worker'), route(async (req, res) => {
+  await markAllNotificationsRead(idOf(req.account));
+  res.json({ success: true });
+}));
+
+app.patch('/api/notifications/:id/read', requireAccount('worker'), route(async (req, res) => {
+  const updated = await markNotificationRead(idOf(req.account), req.params.id);
+  res.json({ success: true, notification: updated });
 }));
 
 // Error handler: every failed request answers with { success, code, message }

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import Application from './models/Application.js';
 import Contractor from './models/Contractor.js';
 import Job from './models/Job.js';
+import Notification from './models/Notification.js';
 import Photo from './models/Photo.js';
 import Profile from './models/Profile.js';
 import { defaultSeedJobs } from './seedJobs.js';
@@ -17,6 +18,7 @@ export const memory = {
   applications: [],
   profiles: [],
   contractors: [],
+  notifications: [],
   photos: new Map()
 };
 
@@ -159,4 +161,127 @@ export async function setApplicationStatus(id, contractorId, fields) {
   }
   const application = memory.applications.find((a) => a._id === id && a.contractorId === contractorId);
   return application ? Object.assign(application, fields) : null;
+}
+
+/* ---------- Skill-Matched Worker Job Notifications ---------- */
+
+const SKILL_ALIASES = {
+  rajmistri: ['rajmistri', 'mason', 'mistri', 'राजमिस्त्री', 'मिस्त्री'],
+  labour: ['labour', 'labor', 'mazdoor', 'majdoor', 'beldar', 'helper', 'मजदूर', 'बेलदार'],
+  electrician: ['electrician', 'bijli', 'wiring', 'इलेक्ट्रीशियन', 'बिजली'],
+  plumber: ['plumber', 'nal', 'pipe', 'प्लंबर'],
+  carpenter: ['carpenter', 'badhai', 'barhai', 'woodwork', 'बढ़ई', 'कारपेंटर'],
+  painter: ['painter', 'paint', 'rangai', 'पेंटर']
+};
+
+const canonicalSkillKey = (raw = '') => {
+  const lower = String(raw).toLowerCase().trim();
+  for (const [key, aliases] of Object.entries(SKILL_ALIASES)) {
+    if (aliases.some((a) => lower.includes(a))) return key;
+  }
+  return lower;
+};
+
+export async function notifyMatchingWorkers(job) {
+  const jobId = idOf(job);
+  const requiredSkills = new Set();
+  if (job.skill) requiredSkills.add(canonicalSkillKey(job.skill));
+  (job.workers || []).forEach((w) => {
+    if (w?.skill) requiredSkills.add(canonicalSkillKey(w.skill));
+    if (w?.skillLabel) requiredSkills.add(canonicalSkillKey(w.skillLabel));
+  });
+  if (requiredSkills.size === 0) return 0;
+
+  // Fetch all available workers and match by canonical skill
+  const allWorkers = db.connected
+    ? await Profile.find({ availability: { $ne: 'NotAvailable' } }).lean()
+    : memory.profiles.filter((p) => p.availability !== 'NotAvailable');
+
+  const matchingWorkers = allWorkers.filter((worker) => {
+    const workerKeys = new Set();
+    if (worker.primarySkill) workerKeys.add(canonicalSkillKey(worker.primarySkill));
+    if (worker.primarySkillLabel) workerKeys.add(canonicalSkillKey(worker.primarySkillLabel));
+    (worker.skills || []).forEach((s) => workerKeys.add(canonicalSkillKey(s)));
+    for (const reqSkill of requiredSkills) {
+      if (workerKeys.has(reqSkill)) return true;
+    }
+    return false;
+  });
+
+  if (matchingWorkers.length === 0) return 0;
+
+  let createdCount = 0;
+  for (const worker of matchingWorkers) {
+    const workerId = idOf(worker);
+    const payload = {
+      workerId,
+      workerPhone: worker.phone || '',
+      jobId,
+      jobTitle: job.title || 'New Job Available',
+      skill: job.skill || [...requiredSkills][0],
+      skillLabel: job.skillLabel || job.skill,
+      city: job.city || 'Kanpur',
+      location: job.location || job.city || 'Kanpur',
+      dailyWage: Number(job.dailyWage) || 500,
+      contractorName: job.contractor?.name || 'Verified Contractor',
+      isUrgent: Boolean(job.isUrgent),
+      read: false
+    };
+
+    if (db.connected) {
+      try {
+        await Notification.updateOne(
+          { workerId, jobId },
+          { $setOnInsert: payload },
+          { upsert: true }
+        );
+        createdCount++;
+      } catch (err) {
+        if (err.code !== 11000) console.warn('[Notification insert error]', err.message);
+      }
+    } else {
+      const exists = memory.notifications.some((n) => n.workerId === workerId && n.jobId === jobId);
+      if (!exists) {
+        memory.notifications.unshift({
+          _id: crypto.randomUUID(),
+          ...payload,
+          createdAt: new Date()
+        });
+        createdCount++;
+      }
+    }
+  }
+
+  console.log(`🔔 [Job Match Alert] Notified ${createdCount} matching worker(s) for "${job.title}" (${[...requiredSkills].join(', ')})`);
+  return createdCount;
+}
+
+export async function listNotifications(workerId) {
+  if (db.connected) {
+    return Notification.find({ workerId }).sort({ createdAt: -1 }).limit(25).lean();
+  }
+  return memory.notifications
+    .filter((n) => n.workerId === workerId)
+    .slice(0, 25);
+}
+
+export async function markNotificationRead(workerId, notifId) {
+  if (db.connected) {
+    if (!/^[a-f\d]{24}$/i.test(notifId)) return null;
+    return Notification.findOneAndUpdate({ _id: notifId, workerId }, { read: true }, { new: true }).lean();
+  }
+  const found = memory.notifications.find((n) => n._id === notifId && n.workerId === workerId);
+  if (found) found.read = true;
+  return found || null;
+}
+
+export async function markAllNotificationsRead(workerId) {
+  if (db.connected) {
+    await Notification.updateMany({ workerId, read: false }, { read: true });
+    return true;
+  }
+  memory.notifications.forEach((n) => {
+    if (n.workerId === workerId) n.read = true;
+  });
+  return true;
 }

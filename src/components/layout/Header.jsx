@@ -1,14 +1,26 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Volume2, Languages, ShieldCheck, HardHat, Briefcase, UserCheck, MapPin, ChevronDown } from 'lucide-react';
+import { Volume2, Languages, ShieldCheck, HardHat, Briefcase, UserCheck, MapPin, ChevronDown, Bell } from 'lucide-react';
 import { useWorker } from '../../context/WorkerContext';
 import { SUPPORTED_CITIES, getCityMeta } from '../../data/cities';
+import NotificationDrawer from '../common/NotificationDrawer';
 
 export default function Header() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { language, setLanguage, appMode, setAppMode, userLocation, setUserLocation, setActiveVoiceSearch } = useWorker();
+  const {
+    language,
+    setLanguage,
+    appMode,
+    setAppMode,
+    profile,
+    userLocation,
+    setUserLocation,
+    setActiveVoiceSearch,
+    unreadNotificationCount
+  } = useWorker();
   const [showCityMenu, setShowCityMenu] = useState(false);
+  const [showNotifDrawer, setShowNotifDrawer] = useState(false);
   const isHi = language === 'hi-IN';
   const isContractor = appMode === 'contractor' || location.pathname.startsWith('/contractor');
   const currentCityMeta = getCityMeta(userLocation?.city);
@@ -73,8 +85,26 @@ export default function Header() {
           </div>
         </Link>
 
-        {/* Right Action Controls: City, Mode Switcher & Language */}
+        {/* Right Action Controls: Notifications, City, Mode Switcher & Language */}
         <div className="flex items-center gap-1.5 relative">
+          {/* Worker Skill-Matched Job Notifications Bell */}
+          {!isContractor && profile?.phone && (
+            <button
+              type="button"
+              onClick={() => setShowNotifDrawer(true)}
+              aria-label="Job Notifications"
+              className="relative p-1.5 rounded-full bg-brandBg border border-brandBorder text-brandCharcoal hover:border-primary transition-all active:scale-95"
+              title={isHi ? 'नए काम के अलर्ट' : 'Job Alerts'}
+            >
+              <Bell className="w-4 h-4 text-primary" />
+              {unreadNotificationCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center leading-none">
+                  {unreadNotificationCount > 9 ? '9+' : unreadNotificationCount}
+                </span>
+              )}
+            </button>
+          )}
+
           {/* City Switcher Pill (Worker Mode) */}
           {!isContractor && (
             <div className="relative">
@@ -154,6 +184,11 @@ export default function Header() {
           </button>
         </div>
       </div>
+
+      <NotificationDrawer
+        isOpen={showNotifDrawer}
+        onClose={() => setShowNotifDrawer(false)}
+      />
     </header>
   );
 }
