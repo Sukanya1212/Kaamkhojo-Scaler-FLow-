@@ -223,6 +223,7 @@ export const contractorService = {
           workersRequired: parseInt(w.quantity, 10) || 1,
           workStarts: contractorJob.startDate,
           workTiming: contractorJob.workTiming || '9:00 AM - 5:00 PM',
+          createdAt: contractorJob.createdAt || new Date().toISOString(),
           paymentTerms: contractorJob.paymentType,
           duration: contractorJob.duration,
           isUrgent: Boolean(contractorJob.isUrgent),

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useWorker } from '../context/WorkerContext';
 import { jobService } from '../services/jobService';
+import { localizeText, formatPostedDate } from '../utils/localize';
 import LocationPermissionModal from '../components/common/LocationPermissionModal';
 import ProfileRequiredModal from '../components/profile/ProfileRequiredModal';
 import VoiceProfileModal from '../components/profile/VoiceProfileModal';
@@ -248,7 +249,7 @@ export default function Home() {
                   <div className="flex items-start justify-between">
                     <div>
                       <h3 className="text-sm font-bold text-brandCharcoal font-hindi">
-                        {job.title}
+                        {localizeText(job.title, isHi)}
                       </h3>
                       <div className="flex items-baseline gap-1 font-bold text-primary-dark mt-1">
                         <span className="text-base leading-none">₹{job.dailyWage}</span>
@@ -256,6 +257,9 @@ export default function Home() {
                       </div>
                       <p className="text-[11px] text-brandMuted mt-1">
                         {job.city || 'Kanpur'} • {job.distance} {isHi ? 'किमी दूर' : 'km away'} • {job.workersRequired} {isHi ? 'वर्कर' : 'vacancies'}
+                      </p>
+                      <p className="text-[10px] font-semibold text-secondary mt-0.5">
+                        {formatPostedDate(job.createdAt, isHi)}
                       </p>
                     </div>
 

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { MapPin, Users, Calendar, ArrowRight, CheckCircle2, Share2, Flame, Star } from 'lucide-react';
+import { MapPin, Users, Calendar, ArrowRight, CheckCircle2, Share2, Flame, Star, Clock } from 'lucide-react';
 import TTSButton from '../voice/TTSButton';
 import WhatsAppShareModal from '../voice/WhatsAppShareModal';
 import { useWorker } from '../../context/WorkerContext';
-import { localizeText } from '../../utils/localize';
+import { localizeText, formatPostedDate } from '../../utils/localize';
 
 export default function JobCard({ job }) {
   const navigate = useNavigate();
@@ -81,13 +81,17 @@ export default function JobCard({ job }) {
             </div>
           </div>
 
-          {/* Location & Distance */}
-          <div className="flex items-center text-xs text-brandMuted gap-1.5 mb-3 font-medium">
+          {/* Location, Distance & Posted Date */}
+          <div className="flex flex-wrap items-center text-xs text-brandMuted gap-1.5 mb-3 font-medium">
             <MapPin className="w-3.5 h-3.5 text-primary shrink-0" />
             <span className="truncate">{job.location}</span>
             <span className="inline-block w-1 h-1 rounded-full bg-brandBorder shrink-0" />
             <span className="font-semibold text-primary shrink-0 bg-primary/10 px-1.5 py-0.5 rounded-md">
               {job.distance} km
+            </span>
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-brandMuted bg-brandBg border border-brandBorder/70 px-1.5 py-0.5 rounded-md ml-auto">
+              <Clock className="w-2.5 h-2.5 text-secondary" />
+              {formatPostedDate(job.createdAt, isHi)}
             </span>
           </div>
 

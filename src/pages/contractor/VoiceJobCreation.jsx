@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -11,10 +11,12 @@ import {
   Users,
   MapPin,
   Calendar,
+  Clock,
   IndianRupee,
   Mic,
   Edit3,
-  FileText
+  FileText,
+  Volume2
 } from 'lucide-react';
 import MicButton from '../../components/voice/MicButton';
 import SoundWaves from '../../components/voice/SoundWaves';
@@ -25,6 +27,86 @@ import { useWorker } from '../../context/WorkerContext';
 import ManualJobForm from '../../components/contractor/ManualJobForm';
 import ContractorProfileModal from '../../components/contractor/ContractorProfileModal';
 import { contractorService } from '../../services/contractorService';
+
+// Voice intent helpers for the confirmation & modification loop
+const isModifyIntent = (text = '') =>
+  /(modify|modification|change|edit|update|badal|badlo|badalna|सही नहीं|बदल|बदलाव)/i.test(text);
+
+const isProceedIntent = (text = '') =>
+  /(^|\s)(proceed|submit|publish|confirm|correct|all\s*good|looks\s*good|no\s*change|no\s*modification|yes|yeah|ok|okay|done|haan|han|ji\s*haan|theek\s*hai|sahi\s*hai|aage\s*badho|publish\s*karo|हाँ|हां|ठीक\s*है|सही\s*है|आगे\s*बढ़ें|पब्लिश)(\s|$)/i.test(text);
+
+/**
+ * Parses direct spoken modifications like:
+ * - "job timing 10 to 6" / "10 am to 6 pm" / "8 se 4"
+ * - "wage 700" / "700 rupees"
+ * - "5 labour" / "count 4"
+ * - "location Lucknow" / "in Varanasi"
+ * - "start today" / "Monday"
+ */
+function applyVoiceModification(currentData, spokenText) {
+  const lower = spokenText.toLowerCase();
+  const updated = {
+    ...currentData,
+    workers: (currentData.workers || []).map((w) => ({ ...w }))
+  };
+  const changes = [];
+
+  // 1. Timing change: e.g., "10 to 6", "10:00 am to 6:00 pm", "8 se 4"
+  const timeMatch = lower.match(
+    /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:to|se|-|से|तक)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i
+  );
+  if (timeMatch) {
+    const h1 = parseInt(timeMatch[1], 10);
+    const m1 = timeMatch[2] || '00';
+    const p1 = (timeMatch[3] || (h1 >= 6 && h1 <= 11 ? 'AM' : 'AM')).toUpperCase();
+    const h2 = parseInt(timeMatch[4], 10);
+    const m2 = timeMatch[5] || '00';
+    const p2 = (timeMatch[6] || (h2 <= 8 || h2 < h1 ? 'PM' : 'PM')).toUpperCase();
+    updated.workTiming = `${h1}:${m1} ${p1} - ${h2}:${m2} ${p2}`;
+    changes.push(`timing (${updated.workTiming})`);
+  }
+
+  // 2. Wage change: e.g. "wage 700", "700 rupees", "dihadi 800"
+  const wageMatch =
+    lower.match(/(?:wage|salary|pay|payment|rate|dihadi|दिहाड़ी|रुपये|rupees|rs|₹)\s*(?:to|is|ko|should be|be)?\s*(\d{3,4})/i) ||
+    lower.match(/(\d{3,4})\s*(?:rs|rupaye|rupees|₹|daily|per\s*day|रुपये)/i);
+  if (wageMatch && parseInt(wageMatch[1], 10) >= 200 && updated.workers.length > 0) {
+    const newWage = parseInt(wageMatch[1], 10);
+    updated.workers[0].dailyWage = newWage;
+    changes.push(`daily wage (₹${newWage})`);
+  }
+
+  // 3. Worker count change: e.g. "5 labour", "count 4", "quantity 6", "4 workers"
+  const qtyMatch =
+    lower.match(/(?:count|quantity|workers?|labour|mason|rajmistri|electrician|plumber|painter|carpenter|संख्या)\s*(?:to|is|should be)?\s*(\d{1,2})/i) ||
+    lower.match(/(\d{1,2})\s*(?:workers?|labour|mason|rajmistri|electrician|plumber|painter|carpenter|मजदूर|कारीगर)/i);
+  if (qtyMatch && parseInt(qtyMatch[1], 10) >= 1 && updated.workers.length > 0) {
+    const newQty = parseInt(qtyMatch[1], 10);
+    updated.workers[0].quantity = newQty;
+    changes.push(`count (${newQty})`);
+  }
+
+  // 4. Location change
+  const locParsed = parseContractorQuery(spokenText);
+  if (locParsed.location && /(kanpur|lucknow|agra|prayagraj|varanasi|banaras|delhi|कानपुर|लखनऊ|आगरा|प्रयागराज|वाराणसी|दिल्ली)/i.test(lower)) {
+    updated.location = locParsed.location;
+    changes.push(`location (${locParsed.location})`);
+  }
+
+  // 5. Start date change
+  if (/(today|aaj|आज)/i.test(lower)) {
+    updated.startDate = 'Today (आज से)';
+    changes.push('start date (Today)');
+  } else if (/(tomorrow|kal|कल)/i.test(lower)) {
+    updated.startDate = 'Tomorrow (कल से)';
+    changes.push('start date (Tomorrow)');
+  } else if (/(monday|somwar|सोमवार)/i.test(lower)) {
+    updated.startDate = 'Monday (सोमवार से)';
+    changes.push('start date (Monday)');
+  }
+
+  return { updated, changes };
+}
 
 /**
  * Screen 2: Voice Job Creation & Requirement Extraction
@@ -39,6 +121,7 @@ export default function VoiceJobCreation() {
 
   const {
     isListening,
+    isSpeaking,
     transcript,
     interimTranscript,
     error,
@@ -49,11 +132,45 @@ export default function VoiceJobCreation() {
     isSupported
   } = useVoice(language);
 
-  // Phases: 'listening' | 'processing' | 'extracted' | 'clarifying' | 'error' | 'idle'
+  // Phases: 'listening' | 'processing' | 'extracted' | 'modifying' | 'clarifying' | 'error' | 'idle'
   const [phase, setPhase] = useState('idle');
   const [extractedData, setExtractedData] = useState(null);
+  const [lastChangeNote, setLastChangeNote] = useState(null);
+  const [isPublishing, setIsPublishing] = useState(false);
   const [manualText, setManualText] = useState('');
   const [showManual, setShowManual] = useState(!isSupported);
+
+  const listenTimerRef = useRef(null);
+  const extractedRef = useRef(null);
+  const phaseRef = useRef(phase);
+  const lastTranscriptRef = useRef('');
+
+  useEffect(() => {
+    extractedRef.current = extractedData;
+  }, [extractedData]);
+
+  useEffect(() => {
+    phaseRef.current = phase;
+  }, [phase]);
+
+  const clearListenTimer = () => {
+    if (listenTimerRef.current) {
+      clearTimeout(listenTimerRef.current);
+      listenTimerRef.current = null;
+    }
+  };
+
+  const speakThenListen = (textToSpeak) => {
+    clearListenTimer();
+    stopListening();
+    cancelSpeech();
+    lastTranscriptRef.current = '';
+    speak(textToSpeak, isHi ? 'hi-IN' : 'en-IN', () => {
+      listenTimerRef.current = setTimeout(() => {
+        startListening({ interruptSpeech: false });
+      }, 350);
+    });
+  };
 
   // Profile Gating State
   const [contractorProfile, setContractorProfile] = useState(() => contractorService.getContractorProfile());
@@ -73,24 +190,128 @@ export default function VoiceJobCreation() {
     }
 
     return () => {
+      clearListenTimer();
+      stopListening();
       cancelSpeech();
     };
   }, [mode]);
 
   const handleStartListening = () => {
+    clearListenTimer();
+    cancelSpeech();
     setPhase('listening');
     setExtractedData(null);
+    setLastChangeNote(null);
     startListening();
+  };
+
+  const handleDirectPublish = async (jobPayload) => {
+    const dataToPublish = jobPayload || extractedRef.current;
+    if (!dataToPublish || isPublishing) return;
+    clearListenTimer();
+    stopListening();
+    cancelSpeech();
+    setIsPublishing(true);
+
+    const created = contractorService.publishJob({
+      ...dataToPublish,
+      workTiming: dataToPublish.workTiming || '9:00 AM - 5:00 PM',
+      boostPlan: 'free'
+    });
+    await contractorService.uploadJob(created);
+
+    setIsPublishing(false);
+    navigate('/contractor/published-success', {
+      state: { publishedJob: contractorService.getJobById(created.id) || created }
+    });
+  };
+
+  const askForConfirmationOrModify = (jobObj, introPrefix = '') => {
+    const timing = jobObj.workTiming || '9:00 AM - 5:00 PM';
+    const workerSummary = (jobObj.workers || []).map(w => {
+      const name = localizeText(w.skillLabel || w.skill, isHi);
+      return isHi
+        ? `${w.quantity} ${name} (${w.dailyWage ? w.dailyWage + ' रुपये' : ''})`
+        : `${w.quantity} ${name}${w.dailyWage ? ' at ' + w.dailyWage + ' rupees per day' : ''}`;
+    }).join(isHi ? ' और ' : ' and ');
+
+    const spokenSummary = isHi
+      ? `${introPrefix}जॉब की जानकारी: ${workerSummary}, स्थान ${jobObj.location}, समय ${timing}। क्या सभी जानकारी सही है, या कोई बदलाव करना है? पब्लिश करने के लिए 'आगे बढ़ें' बोलें, या बदलाव बताएं।`
+      : `${introPrefix}Job details: ${workerSummary} in ${jobObj.location}, timing ${timing}. Are all details correct, or do you need any modification? Say proceed to publish, or tell me what to change.`;
+
+    setPhase('extracted');
+    speakThenListen(spokenSummary);
+  };
+
+  const handleEnterModifyMode = () => {
+    setPhase('modifying');
+    const prompt = isHi
+      ? 'आप किस जानकारी में बदलाव करना चाहते हैं? जैसे बोलें "समय 10 से 6", "दिहाड़ी 700", या "शहर लखनऊ"।'
+      : 'What changes would you like to make? You can say "timing 10 to 6", "wage 700", "location Lucknow", or "5 labour".';
+    speakThenListen(prompt);
   };
 
   const handleStopListening = () => {
     stopListening();
     const fullSpoken = (transcript + ' ' + interimTranscript).trim();
     if (fullSpoken) {
-      handleProcessSpeech(fullSpoken);
+      handleVoiceInputByPhase(fullSpoken);
     } else {
       setPhase('error');
     }
+  };
+
+  const handleVoiceInputByPhase = (spokenText) => {
+    const currPhase = phaseRef.current;
+    const currData = extractedRef.current;
+
+    // Handle conversational confirmation / modification loop when job is already extracted
+    if ((currPhase === 'extracted' || currPhase === 'modifying') && currData) {
+      // 1. Check if user directly stated a modification (e.g. "timing 10 to 6", "wage 700")
+      const { updated, changes } = applyVoiceModification(currData, spokenText);
+      if (changes.length > 0) {
+        setExtractedData(updated);
+        extractedRef.current = updated;
+        setLastChangeNote(
+          isHi ? `अपडेट किया गया: ${changes.join(', ')}` : `Updated: ${changes.join(', ')}`
+        );
+        const prefix = isHi ? 'बदलाव सेव हो गया। ' : 'Updated! ';
+        askForConfirmationOrModify(updated, prefix);
+        return;
+      }
+
+      // 2. If in 'extracted' phase, check if user asked to modify vs proceed
+      if (currPhase === 'extracted') {
+        if (isModifyIntent(spokenText)) {
+          handleEnterModifyMode();
+          return;
+        }
+        if (isProceedIntent(spokenText)) {
+          handleDirectPublish(currData);
+          return;
+        }
+        const clarify = isHi
+          ? 'पब्लिश करने के लिए "आगे बढ़ें" बोलें, या बदलाव के लिए बोलें जैसे "समय 10 से 6"।'
+          : 'Please say "proceed" to publish, or tell me what to change like "timing 10 to 6".';
+        speakThenListen(clarify);
+        return;
+      }
+
+      // 3. In 'modifying' phase, if user said "proceed"
+      if (currPhase === 'modifying') {
+        if (isProceedIntent(spokenText)) {
+          handleDirectPublish(currData);
+          return;
+        }
+        const retryMod = isHi
+          ? 'मैं बदलाव समझ नहीं पाया। कृपया ऐसे बोलें: "समय 10 से 6" या "दिहाड़ी 700"।'
+          : 'I could not catch the change. Please say something like "timing 10 to 6" or "wage 700".';
+        speakThenListen(retryMod);
+        return;
+      }
+    }
+
+    handleProcessSpeech(spokenText);
   };
 
   const handleProcessSpeech = (spokenText) => {
@@ -98,43 +319,32 @@ export default function VoiceJobCreation() {
 
     setTimeout(() => {
       const parsed = parseContractorQuery(spokenText, language);
-      setExtractedData(parsed);
+      const withDefaults = {
+        ...parsed,
+        workTiming: parsed.workTiming || '9:00 AM - 5:00 PM'
+      };
+      setExtractedData(withDefaults);
+      extractedRef.current = withDefaults;
 
-      if (!parsed.isComplete && parsed.followUpQuestion) {
+      if (!withDefaults.isComplete && withDefaults.followUpQuestion) {
         setPhase('clarifying');
-        const questionToSpeak = isHi ? parsed.followUpQuestionHi : parsed.followUpQuestion;
-        setTimeout(() => {
-          speak(questionToSpeak, isHi ? 'hi-IN' : 'en-IN');
-        }, 200);
+        const questionToSpeak = isHi ? withDefaults.followUpQuestionHi : withDefaults.followUpQuestion;
+        speakThenListen(questionToSpeak);
         return;
       }
 
-      setPhase('extracted');
-
-      const workerSummary = parsed.workers.map(w => {
-        const name = localizeText(w.skillLabel || w.skill, isHi);
-        return isHi
-          ? `${w.quantity} ${name} (${w.dailyWage ? w.dailyWage + ' रुपये' : ''})`
-          : `${w.quantity} ${name}${w.dailyWage ? ' at ' + w.dailyWage + ' rupees per day' : ''}`;
-      }).join(isHi ? ' और ' : ' and ');
-
-      const spokenSummary = isHi
-        ? `जॉब की जानकारी तैयार है। स्थान ${parsed.location}, काम शुरू ${localizeText(parsed.startDate, true)} से, और ${workerSummary} चाहिए।`
-        : `Job details ready: ${workerSummary} in ${parsed.location}, starting ${localizeText(parsed.startDate, false)}.`;
-
-      setTimeout(() => {
-        speak(spokenSummary, isHi ? 'hi-IN' : 'en-IN');
-      }, 200);
-    }, 600);
+      askForConfirmationOrModify(withDefaults);
+    }, 500);
   };
 
   // React to voice recognition final transcript
   useEffect(() => {
-    if (transcript && isListening) {
+    if (transcript && isListening && !isSpeaking && transcript !== lastTranscriptRef.current) {
+      lastTranscriptRef.current = transcript;
       stopListening();
-      handleProcessSpeech(transcript);
+      handleVoiceInputByPhase(transcript);
     }
-  }, [transcript]);
+  }, [transcript, isListening, isSpeaking]);
 
   const handleProceedToPreview = () => {
     if (!extractedData) return;
@@ -254,30 +464,51 @@ export default function VoiceJobCreation() {
           </div>
         )}
 
-        {/* Phase: Extracted Successfully (Screen 3: Requirement Extraction) */}
-        {phase === 'extracted' && extractedData && (
-          <div className="flex-1 flex flex-col items-center justify-center w-full space-y-4">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary/15 text-primary text-xs font-bold">
-              <CheckCircle className="w-4 h-4 text-secondary" />
-              <span>{isHi ? 'जॉब की जानकारी तैयार है' : 'Requirements Extracted'}</span>
+        {/* Phase: Extracted Successfully OR Modifying */}
+        {(phase === 'extracted' || phase === 'modifying') && extractedData && (
+          <div className="flex-1 flex flex-col items-center justify-center w-full space-y-3.5">
+            <div className="flex items-center justify-between w-full">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-secondary/15 text-primary text-xs font-bold">
+                <CheckCircle className="w-4 h-4 text-secondary" />
+                <span>
+                  {phase === 'modifying'
+                    ? (isHi ? 'बदलाव बताएं' : 'Tell Me What to Change')
+                    : (isHi ? 'क्या सभी जानकारी सही है?' : 'Are All Details Correct?')}
+                </span>
+              </div>
+
+              {isSpeaking ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                  <Volume2 className="w-3 h-3 animate-pulse" />
+                  {isHi ? 'बोल रहे हैं...' : 'Speaking...'}
+                </span>
+              ) : isListening ? (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full animate-pulse">
+                  <Mic className="w-3 h-3" />
+                  {isHi ? 'सुन रहे हैं...' : 'Listening...'}
+                </span>
+              ) : null}
             </div>
 
-            {/* Spoken original query */}
-            <div className="bg-brandBg border border-brandBorder/80 rounded-2xl p-3 w-full text-left">
-              <span className="text-[10px] font-bold text-brandMuted uppercase block mb-0.5">
-                {isHi ? 'आपने कहा:' : 'Spoken Voice:'}
-              </span>
-              <p className="text-xs font-semibold text-brandCharcoal font-hindi">
-                "{extractedData.rawText}"
-              </p>
-            </div>
+            {lastChangeNote && (
+              <div className="w-full px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold text-left">
+                ✓ {lastChangeNote}
+              </div>
+            )}
+
+            {phase === 'modifying' && (
+              <div className="w-full p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold text-left space-y-0.5">
+                <p>{isHi ? 'सीधे बोलकर बदलाव करें:' : 'Speak any change directly:'}</p>
+                <p className="text-[11px] text-amber-800/90">
+                  {isHi
+                    ? '"समय 10 से 6", "दिहाड़ी 700", "5 मजदूर", "लखनऊ"'
+                    : '"timing 10 to 6", "wage 700", "5 labour", "location Lucknow"'}
+                </p>
+              </div>
+            )}
 
             {/* Extracted Worker Categories Badges */}
             <div className="w-full space-y-2">
-              <span className="text-[10px] font-bold text-brandMuted uppercase tracking-wider block text-left">
-                {isHi ? 'पहचाने गए कारीगर व दिहाड़ी:' : 'Detected Worker Categories:'}
-              </span>
-
               <div className="space-y-1.5">
                 {extractedData.workers.map((w, idx) => (
                   <div key={idx} className="bg-brandBg border border-brandBorder rounded-xl p-2.5 flex items-center justify-between text-left">
@@ -287,6 +518,10 @@ export default function VoiceJobCreation() {
                       </span>
                       <p className="text-[11px] text-brandMuted">
                         {isHi ? 'स्थान: ' : 'Location: '}{extractedData.location} • {localizeText(extractedData.startDate, isHi)}
+                      </p>
+                      <p className="text-[11px] text-brandMuted flex items-center gap-1 mt-0.5">
+                        <Clock className="w-3 h-3 text-primary" />
+                        <span>{isHi ? 'समय: ' : 'Timing: '}{extractedData.workTiming || '9:00 AM - 5:00 PM'}</span>
                       </p>
                     </div>
 
@@ -301,24 +536,49 @@ export default function VoiceJobCreation() {
               </div>
             </div>
 
-            {/* Actions */}
-            <div className="w-full space-y-2 pt-2">
+            {/* Conversational Actions */}
+            <div className="w-full space-y-2 pt-1">
               <button
                 type="button"
-                onClick={handleProceedToPreview}
+                disabled={isPublishing}
+                onClick={() => handleDirectPublish(extractedData)}
                 className="w-full py-3.5 px-4 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-subtle flex items-center justify-center gap-2 active:scale-[0.99] transition-transform"
               >
-                <span>{isHi ? 'जॉब रिव्यू करें और पब्लिश करें' : 'Review & Publish Job'}</span>
+                <span>
+                  {isPublishing
+                    ? (isHi ? 'पब्लिश हो रहा है...' : 'Publishing...')
+                    : (isHi ? 'हाँ, आगे बढ़ें और पब्लिश करें' : 'Yes, Proceed & Publish')}
+                </span>
                 <CheckCircle className="w-4 h-4" />
               </button>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleEnterModifyMode}
+                  className="py-2.5 px-3 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95"
+                >
+                  <Mic className="w-3.5 h-3.5" />
+                  <span>{isHi ? 'बोलकर बदलें' : 'Modify by Voice'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleProceedToPreview}
+                  className="py-2.5 px-3 rounded-full bg-brandBg hover:bg-brandBorder/50 border border-brandBorder text-brandCharcoal text-xs font-bold flex items-center justify-center gap-1.5 active:scale-95"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                  <span>{isHi ? 'प्रीव्यू में बदलें' : 'Edit in Form'}</span>
+                </button>
+              </div>
 
               <button
                 type="button"
                 onClick={handleRetry}
-                className="w-full py-2 px-4 rounded-full bg-transparent hover:bg-brandBg text-brandMuted text-xs font-semibold flex items-center justify-center gap-1.5"
+                className="w-full py-1.5 px-4 rounded-full bg-transparent hover:bg-brandBg text-brandMuted text-xs font-semibold flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>{isHi ? 'दोबारा बोलकर बताएं' : 'Re-record Request'}</span>
+                <span>{isHi ? 'शुरू से दोबारा बोलें' : 'Start Over'}</span>
               </button>
             </div>
           </div>

@@ -30,7 +30,7 @@ import { useWorker } from '../context/WorkerContext';
 import { speakText, stopSpeech } from '../services/voiceService';
 import { useVoice } from '../hooks/useVoice';
 import { parseSpokenQuery } from '../services/intentService';
-import { localizeText, localizeDescription } from '../utils/localize';
+import { localizeText, localizeDescription, formatPostedDate } from '../utils/localize';
 
 /**
  * Screen 4: Job Details
@@ -261,6 +261,10 @@ export default function JobDetails() {
           <h1 className="text-lg font-bold text-brandCharcoal font-hindi leading-snug">
             {displayTitle}
           </h1>
+          <p className="text-[11px] font-semibold text-brandMuted mt-1 flex items-center gap-1">
+            <Calendar className="w-3 h-3 text-secondary" />
+            <span>{formatPostedDate(job.createdAt, isHi)}</span>
+          </p>
         </div>
 
         {/* Zero Commission Trust Pill */}
