@@ -126,6 +126,18 @@ export default function ContractorDashboard() {
               : 'Post your site requirements simply by speaking or filling a quick form.'}
           </p>
 
+          {/* 100% Free Launch Banner + Freemium Boost Highlight */}
+          <div className="mt-2 bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+              <p className="text-[11px] font-bold text-emerald-900 font-hindi leading-snug">
+                {isHi
+                  ? 'लॉन्च ऑफर: बेसिक जॉब पोस्टिंग 100% मुफ़्त (0% कमीशन) • वैकल्पिक अर्जेंट बूस्ट और 50 SMS अलर्ट उपलब्ध'
+                  : 'Launch Offer: Standard Posting 100% Free (0% Commission) • Optional Urgent Boost & 50-Worker SMS Alerts'}
+              </p>
+            </div>
+          </div>
+
           {!contractorProfile && (
             <div className="pt-2">
               <div className="bg-amber-50 border border-amber-200 text-amber-900 rounded-2xl p-3 flex items-center justify-between text-xs">

@@ -1,14 +1,23 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { Volume2, Languages, ShieldCheck, HardHat, Briefcase, UserCheck } from 'lucide-react';
+import { Volume2, Languages, ShieldCheck, HardHat, Briefcase, UserCheck, MapPin, ChevronDown } from 'lucide-react';
 import { useWorker } from '../../context/WorkerContext';
+import { SUPPORTED_CITIES, getCityMeta } from '../../data/cities';
 
 export default function Header() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { language, setLanguage, appMode, setAppMode } = useWorker();
+  const { language, setLanguage, appMode, setAppMode, userLocation, setUserLocation, setActiveVoiceSearch } = useWorker();
+  const [showCityMenu, setShowCityMenu] = useState(false);
   const isHi = language === 'hi-IN';
   const isContractor = appMode === 'contractor' || location.pathname.startsWith('/contractor');
+  const currentCityMeta = getCityMeta(userLocation?.city);
+
+  const handleSelectCity = (cityName) => {
+    setUserLocation({ ...(userLocation || {}), city: cityName, isAllowed: true });
+    setActiveVoiceSearch((prev) => ({ ...prev, location: cityName }));
+    setShowCityMenu(false);
+  };
 
   const toggleLanguage = () => {
     setLanguage(isHi ? 'en-IN' : 'hi-IN');
@@ -64,8 +73,52 @@ export default function Header() {
           </div>
         </Link>
 
-        {/* Right Action Controls: Mode Switcher & Language */}
-        <div className="flex items-center gap-2">
+        {/* Right Action Controls: City, Mode Switcher & Language */}
+        <div className="flex items-center gap-1.5 relative">
+          {/* City Switcher Pill (Worker Mode) */}
+          {!isContractor && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowCityMenu((prev) => !prev)}
+                className="flex items-center gap-1 px-2 py-1.5 rounded-full bg-brandBg border border-brandBorder text-[11px] font-bold text-brandCharcoal hover:border-primary transition-all active:scale-95"
+                title={isHi ? 'शहर बदलें' : 'Switch City'}
+              >
+                <MapPin className="w-3 h-3 text-primary" />
+                <span className="max-w-[58px] truncate">
+                  {isHi ? currentCityMeta.labelHi : currentCityMeta.name}
+                </span>
+                <ChevronDown className="w-3 h-3 text-brandMuted" />
+              </button>
+
+              {showCityMenu && (
+                <div className="absolute right-0 mt-1.5 w-40 bg-brandSurface border border-brandBorder rounded-2xl shadow-card py-1.5 z-50">
+                  <p className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-brandMuted">
+                    {isHi ? 'शहर चुनें (UP)' : 'Select City (UP)'}
+                  </p>
+                  {SUPPORTED_CITIES.map((c) => {
+                    const active = c.name === currentCityMeta.name;
+                    return (
+                      <button
+                        key={c.name}
+                        type="button"
+                        onClick={() => handleSelectCity(c.name)}
+                        className={`w-full text-left px-3 py-1.5 text-xs font-semibold flex items-center justify-between transition-colors ${
+                          active
+                            ? 'bg-primary/10 text-primary'
+                            : 'text-brandCharcoal hover:bg-brandBg'
+                        }`}
+                      >
+                        <span>{isHi ? c.labelHi : c.name}</span>
+                        {active && <span className="w-1.5 h-1.5 rounded-full bg-primary" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Mode Switcher Pill */}
           <button
             onClick={handleToggleMode}

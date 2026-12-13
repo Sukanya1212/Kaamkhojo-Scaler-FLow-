@@ -15,14 +15,35 @@ import {
   Sparkles,
   ArrowRight,
   Send,
-  HelpCircle
+  HelpCircle,
+  Volume2
 } from 'lucide-react';
 import MicButton from '../voice/MicButton';
 import SoundWaves from '../voice/SoundWaves';
 import { useVoice } from '../../hooks/useVoice';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
-import { speakText } from '../../services/voiceService';
+
+// Conversational voice intent helpers (Hindi, Hinglish & English)
+const isRepeatIntent = (text = '') => {
+  const lower = text.toLowerCase();
+  return /(repeat|again|say that again|pardon|didn'?t hear|did not hear|what did you say|what was the question|come again|dobara|phir\s*se|fir\s*se|ek\s*baar\s*(aur|phir|fir)|kya\s*kaha|kya\s*bola|kya\s*pucha|samajh\s*nahi\s*aaya|दोबारा|फिर\s*से|एक\s*बार\s*(और|फिर)|क्या\s*कहा|क्या\s*पूछा|समझ\s*नहीं\s*आया)/i.test(lower);
+};
+
+const isBackIntent = (text = '') => {
+  const lower = text.toLowerCase();
+  return /^(back|go back|previous|previous question|pichla|peeche|wapas|पिछला|पीछे|वापस)/i.test(lower);
+};
+
+const isConfirmIntent = (text = '') => {
+  const lower = text.toLowerCase();
+  return /(^|\s)(yes|yeah|yep|yup|sure|ok|okay|save|confirm|done|haan|han|ji\s*haan|theek\s*hai|thik\s*hai|sahi\s*hai|save\s*karo|हाँ|हां|जी\s*हाँ|ठीक\s*है|सही\s*है|सेव)(\s|$)/i.test(lower);
+};
+
+const isRejectIntent = (text = '') => {
+  const lower = text.toLowerCase();
+  return /(^|\s)(no|nope|change|edit|wrong|nahi|nahin|galat|badlo|नहीं|गलत|बदलो)(\s|$)/i.test(lower);
+};
 
 /**
  * ContractorProfileModal
@@ -63,12 +84,31 @@ export default function ContractorProfileModal({
   // Voice Mode Step: 1: Name, 2: Company, 3: Phone, 4: Password, 5: City, 6: Confirm
   const [voiceStep, setVoiceStep] = useState(1);
   const [stepInput, setStepInput] = useState('');
+  // Turn-taking phase: 'asking' (assistant speaking) | 'listening' (user's turn)
+  const [conversationPhase, setConversationPhase] = useState('asking');
+  const [assistantMessage, setAssistantMessage] = useState('');
 
   const lastProcessedTranscriptRef = useRef('');
-  const promptTimerRef = useRef(null);
+  const listenDelayTimerRef = useRef(null);
+  const formDataRef = useRef(formData);
+  const modeRef = useRef(mode);
+  const isOpenRef = useRef(isOpen);
+
+  useEffect(() => {
+    formDataRef.current = formData;
+  }, [formData]);
+
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  useEffect(() => {
+    isOpenRef.current = isOpen;
+  }, [isOpen]);
 
   const {
     isListening,
+    isSpeaking,
     transcript,
     interimTranscript,
     startListening,
@@ -81,23 +121,23 @@ export default function ContractorProfileModal({
   const voicePrompts = {
     1: {
       hi: 'नमस्ते! आपका शुभ नाम क्या है? कृपया बोलकर बताएं।',
-      en: 'What is your full name? Please speak.'
+      en: 'Hello! What is your full name? Please tell me.'
     },
     2: {
       hi: 'आपकी कंपनी या फ़र्म का क्या नाम है?',
       en: 'What is your company or business name?'
     },
     3: {
-      hi: 'अपना 10 अंकों का मोबाइल नंबर बोलें।',
-      en: 'Please speak your 10-digit mobile number.'
+      hi: 'कृपया अपना 10 अंकों का मोबाइल नंबर बताइए।',
+      en: 'Please tell me your 10-digit mobile number.'
     },
     4: {
-      hi: 'लॉगिन के लिए अपना 4 अंकों का सुरक्षा पिन बोलें। जैसे 1 2 3 4',
-      en: 'Set your 4-digit security PIN. e.g. 1 2 3 4'
+      hi: 'लॉगिन के लिए अपना 4 अंकों का सुरक्षा पिन बोलिए, जैसे 1 2 3 4।',
+      en: 'Please set your 4-digit security PIN, for example 1 2 3 4.'
     },
     5: {
-      hi: 'आप किस शहर में काम करते हैं? जैसे कानपुर या लखनऊ।',
-      en: 'Which city do you operate in?'
+      hi: 'आप किस शहर में काम करते हैं? जैसे कानपुर, लखनऊ, आगरा, प्रयागराज या वाराणसी।',
+      en: 'Which city do you operate in? For example Kanpur, Lucknow, Agra, Prayagraj, or Varanasi.'
     }
   };
 
@@ -106,7 +146,50 @@ export default function ContractorProfileModal({
     2: ['शर्मा कंस्ट्रक्शन', 'कुमार बिल्डर्स', 'राजेश कांट्रेक्टर', 'न्यू इंडिया इंफ्रा'],
     3: ['9876543210', '9839012345', '7007123456', '8800112233'],
     4: ['1234', '4321', '5678', '0000'],
-    5: ['कानपुर', 'लखनऊ', 'उन्नाव', 'प्रयागराज']
+    5: ['कानपुर', 'लखनऊ', 'आगरा', 'प्रयागराज', 'वाराणसी']
+  };
+
+  const clearListenTimer = () => {
+    if (listenDelayTimerRef.current) {
+      clearTimeout(listenDelayTimerRef.current);
+      listenDelayTimerRef.current = null;
+    }
+  };
+
+  /**
+   * Core conversational turn-taking helper:
+   * 1. Stops the mic so the assistant never hears itself.
+   * 2. Speaks the FULL sentence/question.
+   * 3. Only AFTER TTS finishes (onend) + a 350ms natural pause, opens the mic for the user's answer.
+   */
+  const speakThenListen = (textToSpeak, shouldListenAfter = true) => {
+    clearListenTimer();
+    stopListening();
+    cancelSpeech();
+    lastProcessedTranscriptRef.current = '';
+    setAssistantMessage(textToSpeak);
+    setConversationPhase('asking');
+
+    const ttsLang = isHi ? 'hi-IN' : 'en-IN';
+    speak(textToSpeak, ttsLang, () => {
+      if (!isOpenRef.current || modeRef.current !== 'voice') return;
+      if (!shouldListenAfter) {
+        setConversationPhase('listening');
+        return;
+      }
+      // Natural pause after assistant finishes speaking so mic doesn't capture tail echo
+      listenDelayTimerRef.current = setTimeout(() => {
+        if (!isOpenRef.current || modeRef.current !== 'voice') return;
+        setConversationPhase('listening');
+        startListening({ interruptSpeech: false });
+      }, 350);
+    });
+  };
+
+  const buildConfirmPrompt = (data) => {
+    return isHi
+      ? `बहुत बढ़िया! मैंने नोट किया: नाम ${data.name || 'ठेकेदार'}, कंपनी ${data.company || 'कंस्ट्रक्शन'}, मोबाइल ${data.phone}, शहर ${data.city}। क्या मैं आपकी प्रोफ़ाइल सेव कर दूँ? कृपया हाँ या नहीं बोलें।`
+      : `Great! I noted: Name ${data.name || 'Contractor'}, Company ${data.company || 'Construction'}, Phone ${data.phone}, City ${data.city}. Should I save your profile? Please say yes or no.`;
   };
 
   useEffect(() => {
@@ -114,101 +197,188 @@ export default function ContractorProfileModal({
       setErrorMsg(null);
       setMode(initialMode || 'voice');
       lastProcessedTranscriptRef.current = '';
-      if (initialMode === 'voice') {
+      if ((initialMode || 'voice') === 'voice') {
         setVoiceStep(1);
         promptVoiceStep(1);
       }
     } else {
+      clearListenTimer();
+      stopListening();
       cancelSpeech();
-      if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
     }
     return () => {
+      clearListenTimer();
+      stopListening();
       cancelSpeech();
-      if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
     };
   }, [isOpen, initialMode]);
 
-  const promptVoiceStep = (stepNumber) => {
-    cancelSpeech();
+  const promptVoiceStep = (stepNumber, prefixText = '') => {
     setStepInput('');
+    if (stepNumber === 6) {
+      const summaryText = buildConfirmPrompt(formDataRef.current);
+      speakThenListen(prefixText ? `${prefixText} ${summaryText}` : summaryText, true);
+      return;
+    }
+
     const promptObj = voicePrompts[stepNumber];
     if (promptObj) {
-      const textToSpeak = isHi ? promptObj.hi : promptObj.en;
-      speak(textToSpeak, isHi ? 'hi-IN' : 'en-IN', () => {
-        // Callback when TTS ends
-        startListening();
-      });
-
-      // Chrome fallback timer in case TTS onend does not fire
-      if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
-      promptTimerRef.current = setTimeout(() => {
-        startListening();
-      }, 1400);
+      const question = isHi ? promptObj.hi : promptObj.en;
+      const fullSpeech = prefixText ? `${prefixText} ${question}` : question;
+      speakThenListen(fullSpeech, true);
     }
   };
 
-  // Process voice recognition results robustly
+  const handleRepeatCurrentQuestion = () => {
+    const repeatIntro = isHi
+      ? 'जी बिल्कुल, मैं सवाल फिर से दोहराता हूँ।'
+      : 'Of course, let me repeat the question.';
+    promptVoiceStep(voiceStep, repeatIntro);
+  };
+
+  // Process voice recognition results strictly when it's the user's turn
   useEffect(() => {
-    if (transcript && mode === 'voice' && transcript !== lastProcessedTranscriptRef.current) {
+    if (
+      transcript &&
+      mode === 'voice' &&
+      conversationPhase === 'listening' &&
+      !isSpeaking &&
+      transcript !== lastProcessedTranscriptRef.current
+    ) {
       lastProcessedTranscriptRef.current = transcript;
       stopListening();
       handleProcessVoiceAnswer(transcript.trim());
     }
-  }, [transcript, mode]);
+  }, [transcript, mode, conversationPhase, isSpeaking]);
 
   const handleProcessVoiceAnswer = (spoken) => {
     if (!spoken || !spoken.trim()) return;
     const cleaned = spoken.replace(/[।,?!]/g, '').trim();
 
+    // 1. Check if user asked to repeat the question
+    if (isRepeatIntent(cleaned)) {
+      handleRepeatCurrentQuestion();
+      return;
+    }
+
+    // 2. Check if user asked to go back to the previous question
+    if (isBackIntent(cleaned) && voiceStep > 1) {
+      const prevStep = voiceStep - 1;
+      setVoiceStep(prevStep);
+      const backAck = isHi ? 'ठीक है, पिछले सवाल पर चलते हैं।' : 'Sure, going back to the previous question.';
+      promptVoiceStep(prevStep, backAck);
+      return;
+    }
+
+    // 3. Step 6: Voice-driven confirmation
+    if (voiceStep === 6) {
+      if (isConfirmIntent(cleaned)) {
+        const savedMsg = isHi
+          ? 'बधाई हो! आपकी ठेकेदार प्रोफ़ाइल सेव हो गई है।'
+          : 'Congratulations! Your contractor profile has been saved.';
+        speak(savedMsg, isHi ? 'hi-IN' : 'en-IN');
+        handleSaveProfile(formDataRef.current);
+        return;
+      }
+      if (isRejectIntent(cleaned)) {
+        setVoiceStep(1);
+        const restartMsg = isHi
+          ? 'कोई बात नहीं, आइए शुरू से सही जानकारी भरते हैं।'
+          : 'No problem, let us start over from the beginning.';
+        promptVoiceStep(1, restartMsg);
+        return;
+      }
+      const clarifyMsg = isHi
+        ? 'माफ़ कीजिए, मैं समझ नहीं पाया। प्रोफ़ाइल सेव करने के लिए हाँ बोलें, या दोबारा सुनने के लिए फिर से बोलें।'
+        : 'Sorry, I did not catch that. Please say yes to save your profile, or say repeat to hear the details again.';
+      speakThenListen(clarifyMsg, true);
+      return;
+    }
+
     if (voiceStep === 1) {
       // Name
-      const cleanName = cleaned.replace(/mera\s+naam\s+|mera\s+name\s+|my\s+name\s+is\s+|naam\s+|hai$/gi, '').trim() || cleaned;
-      setFormData(prev => ({ ...prev, name: cleanName, company: `${cleanName} Construction` }));
+      const cleanName = cleaned
+        .replace(/^(mera\s+naam|mera\s+name|my\s+name\s+is|i\s+am|naam)\s+/i, '')
+        .replace(/\s+(hai|है)$/i, '')
+        .trim() || cleaned;
+      const updated = { ...formDataRef.current, name: cleanName, company: `${cleanName} Construction` };
+      formDataRef.current = updated;
+      setFormData(updated);
       setVoiceStep(2);
-      promptVoiceStep(2);
+      const ack = isHi ? `धन्यवाद ${cleanName} जी!` : `Nice to meet you, ${cleanName}!`;
+      promptVoiceStep(2, ack);
     } else if (voiceStep === 2) {
       // Company
-      const cleanCompany = cleaned.replace(/company\s+|firm\s+|naam\s+|hai$/gi, '').trim() || cleaned;
-      setFormData(prev => ({ ...prev, company: cleanCompany }));
+      const cleanCompany = cleaned
+        .replace(/^(meri\s+company\s+ka\s+naam|company\s+name\s+is|company|firm|naam)\s+/i, '')
+        .replace(/\s+(hai|है)$/i, '')
+        .trim() || cleaned;
+      const updated = { ...formDataRef.current, company: cleanCompany };
+      formDataRef.current = updated;
+      setFormData(updated);
       setVoiceStep(3);
-      promptVoiceStep(3);
+      const ack = isHi ? `बढ़िया, ${cleanCompany} नोट कर लिया है।` : `Got it, ${cleanCompany}.`;
+      promptVoiceStep(3, ack);
     } else if (voiceStep === 3) {
-      // Phone
+      // Phone (validate 10 digits, politely reprompt if incomplete)
       const digits = cleaned.replace(/\D/g, '');
-      const finalPhone = digits.length >= 10 ? digits.slice(-10) : (digits || '9876543210');
-      setFormData(prev => ({ ...prev, phone: finalPhone }));
+      if (digits.length < 10) {
+        const reprompt = isHi
+          ? 'मुझे पूरा 10 अंकों का मोबाइल नंबर सुनाई नहीं दिया। कृपया अपना 10 अंकों का नंबर फिर से साफ बोलें।'
+          : 'I could not hear all 10 digits of your phone number. Please speak your 10-digit mobile number again.';
+        speakThenListen(reprompt, true);
+        return;
+      }
+      const finalPhone = digits.slice(-10);
+      const updated = { ...formDataRef.current, phone: finalPhone };
+      formDataRef.current = updated;
+      setFormData(updated);
       setVoiceStep(4);
-      promptVoiceStep(4);
+      const ack = isHi ? 'मोबाइल नंबर नोट हो गया है।' : 'Mobile number noted.';
+      promptVoiceStep(4, ack);
     } else if (voiceStep === 4) {
-      // Password
-      const pinDigits = cleaned.replace(/\D/g, '') || '1234';
-      setFormData(prev => ({ ...prev, password: pinDigits.slice(0, 6) }));
+      // Password / 4-digit PIN (validate at least 4 digits)
+      const pinDigits = cleaned.replace(/\D/g, '');
+      if (pinDigits.length < 4) {
+        const reprompt = isHi
+          ? 'कृपया कम से कम 4 अंकों का सुरक्षा पिन बोलें, जैसे 1 2 3 4।'
+          : 'Please speak at least a 4-digit security PIN, for example 1 2 3 4.';
+        speakThenListen(reprompt, true);
+        return;
+      }
+      const updated = { ...formDataRef.current, password: pinDigits.slice(0, 6) };
+      formDataRef.current = updated;
+      setFormData(updated);
       setVoiceStep(5);
-      promptVoiceStep(5);
+      const ack = isHi ? 'सुरक्षा पिन सेट हो गया है। अब आखिरी सवाल:' : 'Security PIN is set. Last question:';
+      promptVoiceStep(5, ack);
     } else if (voiceStep === 5) {
       // City
-      const cleanCity = cleaned.replace(/shahar\s+|city\s+|mein\s+|hai$/gi, '').trim() || 'Kanpur';
-      setFormData(prev => ({ ...prev, city: cleanCity }));
+      const cleanCity = cleaned
+        .replace(/^(mera\s+shahar|my\s+city\s+is|shahar|city|mein)\s+/i, '')
+        .replace(/\s+(mein|hai|में|है)$/i, '')
+        .trim() || 'Kanpur';
+      const updated = { ...formDataRef.current, city: cleanCity };
+      formDataRef.current = updated;
+      setFormData(updated);
       setVoiceStep(6);
-
-      const confirmPrompt = isHi
-        ? `नाम ${formData.name || 'ठेकेदार'}, कंपनी ${formData.company || 'कंस्ट्रक्शन'}, शहर ${cleanCity}। क्या प्रोफ़ाइल सेव करें?`
-        : `Name ${formData.name}, Company ${formData.company}, City ${cleanCity}. Shall I save your profile?`;
-      setTimeout(() => {
-        speak(confirmPrompt, isHi ? 'hi-IN' : 'en-IN');
-      }, 250);
+      promptVoiceStep(6);
     }
   };
 
   const handleManualStepSubmit = (e) => {
     if (e) e.preventDefault();
     if (stepInput.trim()) {
+      clearListenTimer();
+      stopListening();
+      cancelSpeech();
       handleProcessVoiceAnswer(stepInput.trim());
       setStepInput('');
     }
   };
 
   const toggleListening = () => {
+    clearListenTimer();
     if (isListening) {
       stopListening();
       const spoken = (interimTranscript || transcript).trim();
@@ -217,8 +387,8 @@ export default function ContractorProfileModal({
       }
     } else {
       cancelSpeech();
-      if (promptTimerRef.current) clearTimeout(promptTimerRef.current);
-      startListening();
+      setConversationPhase('listening');
+      startListening({ interruptSpeech: true });
     }
   };
 
@@ -399,37 +569,56 @@ export default function ContractorProfileModal({
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold text-primary uppercase tracking-wider block">
-                  {isHi ? `चरण ${voiceStep} / 5` : `Step ${voiceStep} of 5`}
+                  {voiceStep === 6
+                    ? (isHi ? 'पुष्टिकरण (Confirm)' : 'Final Confirmation')
+                    : (isHi ? `चरण ${voiceStep} / 5` : `Step ${voiceStep} of 5`)}
                 </span>
-                {voiceStep > 1 && voiceStep < 6 && (
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      const prevStep = voiceStep - 1;
-                      setVoiceStep(prevStep);
-                      promptVoiceStep(prevStep);
-                    }}
-                    className="text-[10px] text-brandMuted hover:text-brandCharcoal font-semibold underline"
+                    onClick={handleRepeatCurrentQuestion}
+                    className="inline-flex items-center gap-1 text-[10px] text-primary hover:text-primary-dark font-bold bg-primary/10 px-2 py-0.5 rounded-full"
+                    title={isHi ? 'सवाल फिर से सुनें' : 'Repeat Question'}
                   >
-                    {isHi ? '← पिछला' : '← Back'}
+                    <Volume2 className="w-3 h-3" />
+                    <span>{isHi ? 'फिर से सुनें' : 'Repeat'}</span>
                   </button>
-                )}
+                  {voiceStep > 1 && voiceStep <= 6 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const prevStep = voiceStep - 1;
+                        setVoiceStep(prevStep);
+                        promptVoiceStep(prevStep);
+                      }}
+                      className="text-[10px] text-brandMuted hover:text-brandCharcoal font-semibold underline"
+                    >
+                      {isHi ? '← पिछला' : '← Back'}
+                    </button>
+                  )}
+                </div>
               </div>
-              <p className="text-xs font-bold text-brandCharcoal font-hindi leading-snug">
-                {voiceStep === 6
-                  ? (isHi ? 'कृपया जानकारी जांचें और सेव करें:' : 'Please verify details and confirm:')
-                  : (isHi ? voicePrompts[voiceStep]?.hi : voicePrompts[voiceStep]?.en)}
+              <p className="text-xs font-bold text-brandCharcoal font-hindi leading-snug pt-0.5">
+                {assistantMessage ||
+                  (voiceStep === 6
+                    ? (isHi ? 'कृपया जानकारी जांचें और सेव करें:' : 'Please verify details and confirm:')
+                    : (isHi ? voicePrompts[voiceStep]?.hi : voicePrompts[voiceStep]?.en))}
               </p>
             </div>
 
             {/* Soundwaves or Microphone */}
             {voiceStep < 6 ? (
               <div className="py-1 flex flex-col items-center justify-center space-y-2.5">
-                {/* Active listening status banner */}
-                {isListening ? (
+                {/* Turn-Taking Status Banner: Assistant Speaking vs User Listening */}
+                {conversationPhase === 'asking' || isSpeaking ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                    <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                    <span>{isHi ? '🔊 सवाल पूछ रहे हैं... कृपया सुनें' : '🔊 Asking question... please listen'}</span>
+                  </div>
+                ) : isListening ? (
                   <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 text-red-700 text-[11px] font-bold animate-pulse">
                     <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
-                    <span>{isHi ? '🔴 सुन रहे हैं... अभी बोलिए!' : '🔴 Listening... speak now!'}</span>
+                    <span>{isHi ? '🔴 सुन रहे हैं... अब आप बोलिए!' : '🔴 Listening... your turn to speak!'}</span>
                   </div>
                 ) : (
                   <button
@@ -447,7 +636,7 @@ export default function ContractorProfileModal({
                 {/* Spoken transcript box */}
                 <div className="w-full min-h-[34px] px-3 py-1.5 bg-brandSurface rounded-xl border border-brandBorder/80 shadow-xs flex items-center justify-center">
                   <p className="text-xs font-bold text-brandCharcoal font-hindi italic">
-                    "{interimTranscript || transcript || (isListening ? (isHi ? 'सुन रहे हैं... बोलिए' : 'Listening... speak') : (isHi ? 'माइक चालू करके बोलें' : 'Tap mic to speak'))}"
+                    "{interimTranscript || transcript || (conversationPhase === 'asking' || isSpeaking ? (isHi ? 'सवाल पूरा होने का इंतज़ार करें...' : 'Wait for the question to finish...') : isListening ? (isHi ? 'सुन रहे हैं... जवाब बोलें या "फिर से बोलिए" कहें' : 'Listening... answer or say "repeat"') : (isHi ? 'माइक चालू करके बोलें' : 'Tap mic to speak'))}"
                   </p>
                 </div>
 
@@ -509,23 +698,48 @@ export default function ContractorProfileModal({
                 </form>
               </div>
             ) : (
-              /* Step 6: Confirmation Summary */
-              <div className="bg-brandSurface border border-brandBorder rounded-xl p-3 text-left space-y-2 text-xs">
-                <div className="flex items-center justify-between pb-1 border-b border-brandBorder/60">
-                  <span className="text-brandMuted">{isHi ? 'नाम:' : 'Name:'}</span>
-                  <span className="font-bold text-brandCharcoal">{formData.name || 'Contractor'}</span>
+              /* Step 6: Confirmation Summary + Voice Confirm Status */
+              <div className="space-y-2.5">
+                <div className="flex justify-center">
+                  {conversationPhase === 'asking' || isSpeaking ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[11px] font-bold">
+                      <Volume2 className="w-3.5 h-3.5 animate-pulse" />
+                      <span>{isHi ? '🔊 जानकारी पढ़ रहे हैं...' : '🔊 Reading summary...'}</span>
+                    </span>
+                  ) : isListening ? (
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-red-100 text-red-700 text-[11px] font-bold animate-pulse">
+                      <span className="w-2 h-2 rounded-full bg-red-600 animate-ping" />
+                      <span>{isHi ? '🔴 बोलिए "हाँ" या "फिर से सुनें"' : '🔴 Say "Yes" to save or "Repeat"'}</span>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={toggleListening}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/10 text-primary text-[11px] font-bold border border-primary/30"
+                    >
+                      <Mic className="w-3 h-3" />
+                      <span>{isHi ? 'बोलकर पुष्टि करें (हाँ / नहीं)' : 'Confirm by voice (Yes / No)'}</span>
+                    </button>
+                  )}
                 </div>
-                <div className="flex items-center justify-between pb-1 border-b border-brandBorder/60">
-                  <span className="text-brandMuted">{isHi ? 'कंपनी:' : 'Company:'}</span>
-                  <span className="font-bold text-brandCharcoal">{formData.company || 'Construction'}</span>
-                </div>
-                <div className="flex items-center justify-between pb-1 border-b border-brandBorder/60">
-                  <span className="text-brandMuted">{isHi ? 'मोबाइल:' : 'Phone:'}</span>
-                  <span className="font-bold text-brandCharcoal">{formData.phone || '9876543210'}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-brandMuted">{isHi ? 'शहर:' : 'City:'}</span>
-                  <span className="font-bold text-brandCharcoal">{formData.city || 'Kanpur'}</span>
+
+                <div className="bg-brandSurface border border-brandBorder rounded-xl p-3 text-left space-y-2 text-xs">
+                  <div className="flex items-center justify-between pb-1 border-b border-brandBorder/60">
+                    <span className="text-brandMuted">{isHi ? 'नाम:' : 'Name:'}</span>
+                    <span className="font-bold text-brandCharcoal">{formData.name || 'Contractor'}</span>
+                  </div>
+                  <div className="flex items-center justify-between pb-1 border-b border-brandBorder/60">
+                    <span className="text-brandMuted">{isHi ? 'कंपनी:' : 'Company:'}</span>
+                    <span className="font-bold text-brandCharcoal">{formData.company || 'Construction'}</span>
+                  </div>
+                  <div className="flex items-center justify-between pb-1 border-b border-brandBorder/60">
+                    <span className="text-brandMuted">{isHi ? 'मोबाइल:' : 'Phone:'}</span>
+                    <span className="font-bold text-brandCharcoal">{formData.phone || '9876543210'}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-brandMuted">{isHi ? 'शहर:' : 'City:'}</span>
+                    <span className="font-bold text-brandCharcoal">{formData.city || 'Kanpur'}</span>
+                  </div>
                 </div>
               </div>
             )}

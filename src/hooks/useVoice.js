@@ -20,6 +20,11 @@ export function useVoice(defaultLang = 'hi-IN') {
     setIsSupported(isSpeechRecognitionSupported());
   }, []);
 
+  // Keep hook language synced with global app language
+  useEffect(() => {
+    setLanguage(defaultLang);
+  }, [defaultLang]);
+
   // Initialize SpeechRecognition instance
   const initRecognition = useCallback(() => {
     if (!isSpeechRecognitionSupported()) {
@@ -86,8 +91,12 @@ export function useVoice(defaultLang = 'hi-IN') {
     return recognition;
   }, [language]);
 
-  const startListening = useCallback(() => {
-    stopSpeech(); // Cancel any active TTS first
+  const startListening = useCallback((options = {}) => {
+    const { interruptSpeech = true } = options;
+    if (interruptSpeech) {
+      stopSpeech();
+      setIsSpeaking(false);
+    }
     setError(null);
     setTranscript('');
     setInterimTranscript('');

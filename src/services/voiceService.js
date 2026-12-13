@@ -75,6 +75,7 @@ export const playEarcon = (type = 'start') => {
 
 let currentUtterance = null;
 let speechUnlocked = false;
+let activeSpeechSessionId = 0;
 
 // iOS / Safari Speech unlocker
 export const unlockAudio = () => {
@@ -93,19 +94,39 @@ export const unlockAudio = () => {
 };
 
 /**
- * Text-to-speech speaker in Hindi or Indian English
+ * Text-to-speech speaker in Hindi or Indian English.
+ * Guarantees onEnd fires at most once and never fires for cancelled/stale utterances.
  */
 export const speakText = (text, lang = 'hi-IN', onEnd = null) => {
+  const sessionId = ++activeSpeechSessionId;
+
   if (!isSpeechSynthesisSupported()) {
     console.warn('Speech synthesis not supported in this browser');
     if (onEnd) onEnd();
-    return;
+    return sessionId;
   }
 
   if (!text || !text.trim()) {
     if (onEnd) onEnd();
-    return;
+    return sessionId;
   }
+
+  let finished = false;
+  let watchdogTimer = null;
+
+  const completeOnce = () => {
+    if (finished) return;
+    finished = true;
+    if (watchdogTimer) {
+      clearTimeout(watchdogTimer);
+      watchdogTimer = null;
+    }
+    currentUtterance = null;
+    // Only invoke callback if this session wasn't cancelled/superseded
+    if (sessionId === activeSpeechSessionId && onEnd) {
+      onEnd();
+    }
+  };
 
   try {
     unlockAudio();
@@ -121,8 +142,8 @@ export const speakText = (text, lang = 'hi-IN', onEnd = null) => {
     let matchingVoice = null;
 
     if (lang.startsWith('hi')) {
-      matchingVoice = voices.find(v => 
-        v.lang === 'hi-IN' || 
+      matchingVoice = voices.find(v =>
+        v.lang === 'hi-IN' ||
         v.lang === 'hi_IN' ||
         v.lang.startsWith('hi') ||
         v.name.toLowerCase().includes('hindi') ||
@@ -131,9 +152,9 @@ export const speakText = (text, lang = 'hi-IN', onEnd = null) => {
         v.name.toLowerCase().includes('neerja')
       );
     } else {
-      matchingVoice = voices.find(v => 
-        v.lang === 'en-IN' || 
-        v.lang === 'en_IN' || 
+      matchingVoice = voices.find(v =>
+        v.lang === 'en-IN' ||
+        v.lang === 'en_IN' ||
         v.name.toLowerCase().includes('india')
       );
     }
@@ -145,31 +166,49 @@ export const speakText = (text, lang = 'hi-IN', onEnd = null) => {
     currentUtterance = utterance;
 
     utterance.onend = () => {
-      currentUtterance = null;
-      if (onEnd) onEnd();
+      completeOnce();
     };
 
     utterance.onerror = (e) => {
+      // 'interrupted' or 'canceled' means stopSpeech/cancel was called intentionally
+      if (e?.error === 'interrupted' || e?.error === 'canceled') {
+        finished = true;
+        if (watchdogTimer) clearTimeout(watchdogTimer);
+        currentUtterance = null;
+        return;
+      }
       console.warn('TTS error event:', e);
-      currentUtterance = null;
-      if (onEnd) onEnd();
+      completeOnce();
     };
 
     // 100ms timeout prevents iOS Safari & Chrome race condition cancellation
     setTimeout(() => {
+      if (sessionId !== activeSpeechSessionId) return;
       try {
         window.speechSynthesis.speak(utterance);
+
+        // Generous watchdog ONLY if browser failed to fire onend after speech is no longer speaking
+        const estimatedMs = Math.max(6500, text.length * 115);
+        watchdogTimer = setTimeout(() => {
+          if (sessionId === activeSpeechSessionId && !finished && !window.speechSynthesis.speaking) {
+            completeOnce();
+          }
+        }, estimatedMs);
       } catch (err) {
         console.warn('speechSynthesis.speak error:', err);
+        completeOnce();
       }
     }, 100);
   } catch (err) {
     console.warn('TTS playback error:', err);
-    if (onEnd) onEnd();
+    completeOnce();
   }
+
+  return sessionId;
 };
 
 export const stopSpeech = () => {
+  activeSpeechSessionId++;
   if (isSpeechSynthesisSupported()) {
     window.speechSynthesis.cancel();
     currentUtterance = null;

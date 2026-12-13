@@ -18,6 +18,7 @@ import { useWorker } from '../context/WorkerContext';
 import { speakText, stopSpeech } from '../services/voiceService';
 import { useVoice } from '../hooks/useVoice';
 import { parseSpokenQuery } from '../services/intentService';
+import { SUPPORTED_CITIES } from '../data/cities';
 
 /**
  * Screen 3: Job Search Results
@@ -26,8 +27,10 @@ import { parseSpokenQuery } from '../services/intentService';
  */
 export default function JobResults() {
   const navigate = useNavigate();
-  const { activeVoiceSearch, setActiveVoiceSearch, language } = useWorker();
+  const { activeVoiceSearch, setActiveVoiceSearch, userLocation, setUserLocation, language } = useWorker();
   const isHi = language === 'hi-IN';
+
+  const activeCity = activeVoiceSearch.location || userLocation?.city || null;
 
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -43,7 +46,7 @@ export default function JobResults() {
       setLoading(true);
       const results = await jobService.getJobs({
         skill: activeVoiceSearch.skill,
-        location: activeVoiceSearch.location,
+        location: activeCity,
         radius: activeVoiceSearch.radius,
         minWage: filterMinWage
       });
@@ -55,7 +58,7 @@ export default function JobResults() {
         // Natural, complete Hindi spoken description of matching jobs
         if (results.length > 0) {
           const count = results.length;
-          const cityName = activeVoiceSearch.location || 'कानपुर';
+          const cityName = activeCity || 'उत्तर प्रदेश';
 
           let announcement = `${cityName} में आपके लिए ${count} काम मिले हैं। `;
 
@@ -94,7 +97,7 @@ export default function JobResults() {
     return () => {
       isMounted = false;
     };
-  }, [activeVoiceSearch.skill, activeVoiceSearch.location, activeVoiceSearch.radius, filterMinWage]);
+  }, [activeVoiceSearch.skill, activeCity, activeVoiceSearch.radius, filterMinWage]);
 
   // Handle voice refinement command (e.g. "Sirf ₹700 se zyada wali jobs dikhao")
   useEffect(() => {
@@ -149,10 +152,10 @@ export default function JobResults() {
               {isHi ? 'हुनर: ' : 'Trade: '}{activeVoiceSearch.skillLabel || activeVoiceSearch.skill}
             </span>
           )}
-          {activeVoiceSearch.location && (
+          {activeCity && (
             <span className="text-xs font-semibold bg-brandBg border border-brandBorder text-brandCharcoal px-2.5 py-1 rounded-full flex items-center gap-1">
               <MapPin className="w-3 h-3 text-primary" />
-              {activeVoiceSearch.location} ({activeVoiceSearch.radius || 5} {isHi ? 'किमी' : 'km'})
+              {activeCity} ({activeVoiceSearch.radius || 5} {isHi ? 'किमी' : 'km'})
             </span>
           )}
           {filterMinWage && (
@@ -160,6 +163,30 @@ export default function JobResults() {
               {isHi ? 'न्यूनतम: ' : 'Min: '}₹{filterMinWage}+
             </span>
           )}
+        </div>
+
+        {/* Multi-City Quick Selector Strip */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pt-3 mt-2.5 border-t border-brandBorder/60 no-scrollbar">
+          {SUPPORTED_CITIES.map((city) => {
+            const isSelected = activeCity && activeCity.toLowerCase() === city.name.toLowerCase();
+            return (
+              <button
+                key={city.name}
+                type="button"
+                onClick={() => {
+                  setUserLocation({ ...(userLocation || {}), city: city.name, isAllowed: true });
+                  setActiveVoiceSearch((prev) => ({ ...prev, location: city.name }));
+                }}
+                className={`shrink-0 px-2.5 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                  isSelected
+                    ? 'bg-primary text-white border-primary shadow-xs'
+                    : 'bg-brandBg text-brandCharcoal border-brandBorder hover:border-primary/50'
+                }`}
+              >
+                {isHi ? city.labelHi : city.name}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -259,7 +286,7 @@ export default function JobResults() {
       {!loading && jobs.length > 0 && (
         <div className="space-y-3">
           {jobs.map((job) => (
-            <JobCard key={job.id} job={job} />
+            <JobCard key={job._id || job.id} job={job} />
           ))}
         </div>
       )}

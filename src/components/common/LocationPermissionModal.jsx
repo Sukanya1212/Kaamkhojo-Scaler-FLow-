@@ -1,7 +1,7 @@
 import React from 'react';
 import { MapPin, Navigation, X } from 'lucide-react';
 import { useWorker } from '../../context/WorkerContext';
-import { speakText } from '../../services/voiceService';
+import { SUPPORTED_CITIES, findNearestSupportedCity } from '../../data/cities';
 
 export default function LocationPermissionModal({ isOpen, onClose, onAllow }) {
   const { language } = useWorker();
@@ -13,10 +13,13 @@ export default function LocationPermissionModal({ isOpen, onClose, onAllow }) {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          onAllow({ city: 'Kanpur', coords: pos.coords, isAllowed: true });
+          const detectedCity = findNearestSupportedCity(
+            pos.coords.latitude,
+            pos.coords.longitude
+          );
+          onAllow({ city: detectedCity, coords: pos.coords, isAllowed: true });
         },
         () => {
-          // If browser prompt blocked or rejected, fallback gracefully to Kanpur
           onAllow({ city: 'Kanpur', isAllowed: true });
         }
       );
@@ -41,32 +44,42 @@ export default function LocationPermissionModal({ isOpen, onClose, onAllow }) {
 
         <div className="space-y-1.5">
           <h3 className="text-base font-bold text-brandCharcoal font-hindi">
-            {isHi ? 'आस-पास का काम देखने के लिए लोकेशन अनुमति दें' : 'Allow Location Access'}
+            {isHi ? 'अपना शहर चुनें या लोकेशन चालू करें' : 'Choose Your City or Allow Location'}
           </h3>
           <p className="text-xs text-brandMuted leading-relaxed">
             {isHi
-              ? 'हम आपके 5 से 10 किलोमीटर के दायरे में चल रही दिहाड़ी और हुनर की नौकरियां दिखाएंगे।'
-              : 'Allow location to discover nearby jobs and daily wages within 5-10 km of you.'}
+              ? 'अब कानपुर, लखनऊ, आगरा, प्रयागराज और वाराणसी में रोजाना दिहाड़ी का काम उपलब्ध है।'
+              : 'Discover verified daily-wage jobs across Kanpur, Lucknow, Agra, Prayagraj & Varanasi.'}
           </p>
         </div>
 
-        <div className="space-y-2 pt-2">
+        <div className="space-y-2.5 pt-1">
           <button
             type="button"
             onClick={handleAllow}
             className="w-full py-3 px-4 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-xs shadow-subtle flex items-center justify-center gap-2 active:scale-95 transition-transform"
           >
             <Navigation className="w-3.5 h-3.5" />
-            <span>{isHi ? 'हाँ, लोकेशन चालू करें' : 'Allow Location'}</span>
+            <span>{isHi ? 'मेरी लोकेशन से शहर पहचानें' : 'Auto-Detect Nearest City'}</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onAllow({ city: 'Kanpur', isAllowed: true })}
-            className="w-full py-2 px-4 rounded-full bg-brandBg hover:bg-brandBorder/40 text-brandMuted text-xs font-semibold"
-          >
-            {isHi ? 'कानपुर डिफ़ॉल्ट रखें' : 'Use Kanpur Default'}
-          </button>
+          <div className="pt-1">
+            <p className="text-[11px] font-semibold text-brandMuted mb-2">
+              {isHi ? 'या सीधे शहर चुनें:' : 'Or select your city:'}
+            </p>
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {SUPPORTED_CITIES.map((city) => (
+                <button
+                  key={city.name}
+                  type="button"
+                  onClick={() => onAllow({ city: city.name, isAllowed: true })}
+                  className="px-3 py-1.5 rounded-full bg-brandBg hover:bg-primary/10 hover:text-primary border border-brandBorder text-xs font-semibold text-brandCharcoal transition-colors"
+                >
+                  {isHi ? city.labelHi : city.name}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </div>
     </div>

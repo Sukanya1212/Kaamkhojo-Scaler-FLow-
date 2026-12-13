@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   MapPin,
@@ -12,13 +12,19 @@ import {
   ShieldCheck,
   CheckCircle2,
   Mic,
-  Send
+  Send,
+  Share2,
+  Volume2,
+  Flame,
+  Star
 } from 'lucide-react';
 import TTSButton from '../components/voice/TTSButton';
+import WhatsAppShareModal from '../components/voice/WhatsAppShareModal';
 import ProfileRequiredModal from '../components/profile/ProfileRequiredModal';
 import VoiceProfileModal from '../components/profile/VoiceProfileModal';
 import ManualProfileModal from '../components/profile/ManualProfileModal';
 import { jobService } from '../services/jobService';
+import { shareService } from '../services/shareService';
 import { useWorker } from '../context/WorkerContext';
 import { speakText, stopSpeech } from '../services/voiceService';
 import { useVoice } from '../hooks/useVoice';
@@ -33,13 +39,16 @@ import { parseSpokenQuery } from '../services/intentService';
  */
 export default function JobDetails() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { applyForJob, hasApplied, language, profile } = useWorker();
+  const { applyForJob, hasApplied, language, profile, setReferredBy } = useWorker();
   const isHi = language === 'hi-IN';
 
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isApplyingVoice, setIsApplyingVoice] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
+  const [isReferredVisit, setIsReferredVisit] = useState(false);
 
   // Profile Gating Modals
   const [showProfileRequiredModal, setShowProfileRequiredModal] = useState(false);
@@ -52,12 +61,26 @@ export default function JobDetails() {
 
   useEffect(() => {
     let isMounted = true;
+    const refParam = searchParams.get('ref');
+    const audioParam = searchParams.get('audio');
+
+    if (refParam) {
+      setReferredBy(refParam);
+      setIsReferredVisit(true);
+      shareService.trackReferralEvent({ jobId: id, refCode: refParam, type: 'referral_open' });
+    }
+
     const loadJob = async () => {
       setLoading(true);
       const data = await jobService.getJobById(id);
       if (isMounted) {
         setJob(data);
         setLoading(false);
+        if (data && audioParam === '1') {
+          setTimeout(() => {
+            speakText(shareService.buildHindiVoiceScript(data), 'hi-IN');
+          }, 400);
+        }
       }
     };
     loadJob();
@@ -101,7 +124,8 @@ export default function JobDetails() {
         contractorName: job.contractor.name,
         dailyWage: job.dailyWage,
         location: job.location,
-        applicationId: result.application.id
+        applicationId: result.application.id,
+        job
       }
     });
   };
@@ -171,15 +195,66 @@ export default function JobDetails() {
         />
       </div>
 
+      {/* Referred Audio Alert Banner */}
+      {isReferredVisit && (
+        <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Volume2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <p className="text-xs font-bold text-emerald-900 font-hindi">
+              {isHi
+                ? 'दोस्त द्वारा भेजा गया ऑडियो जॉब अलर्ट (0% कमीशन)'
+                : 'Audio Job Alert shared by a fellow worker (0% Commission)'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => speakText(shareService.buildHindiVoiceScript(job), 'hi-IN')}
+            className="px-2.5 py-1 rounded-full bg-emerald-600 text-white text-[11px] font-bold shrink-0"
+          >
+            {isHi ? 'सुनें' : 'Play'}
+          </button>
+        </div>
+      )}
+
       {/* Main Job Header Card */}
       <div className="bg-brandSurface border border-brandBorder rounded-3xl p-5 shadow-card space-y-4">
         <div>
-          <span className="text-[11px] font-bold text-secondary uppercase tracking-wider block mb-1">
-            {job.skillLabel}
-          </span>
+          <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+            <span className="text-[11px] font-bold text-secondary uppercase tracking-wider">
+              {job.skillLabel}
+            </span>
+            {job.isUrgent && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
+                <Flame className="w-3 h-3 text-amber-600" />
+                {isHi ? 'तत्काल (URGENT)' : 'URGENT'}
+              </span>
+            )}
+            {job.isFeatured && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-primary/10 text-primary border border-primary/20">
+                <Star className="w-3 h-3 fill-primary text-primary" />
+                {isHi ? 'फीचर्ड' : 'FEATURED'}
+              </span>
+            )}
+          </div>
           <h1 className="text-lg font-bold text-brandCharcoal font-hindi leading-snug">
             {job.title}
           </h1>
+        </div>
+
+        {/* Zero Commission Trust Pill */}
+        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50/80 border border-emerald-200/80">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-800">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span>{isHi ? '0% कमीशन • कारीगरों के लिए हमेशा मुफ़्त' : '0% Commission • Free Forever for Workers'}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowShareModal(true)}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0 active:scale-95 transition-all"
+          >
+            <Share2 className="w-3 h-3" />
+            <span>{isHi ? 'व्हाट्सऐप भेजें' : 'WhatsApp'}</span>
+          </button>
         </div>
 
         {/* Wage highlight box */}
@@ -348,6 +423,12 @@ export default function JobDetails() {
         isOpen={showManualProfileModal}
         onClose={() => setShowManualProfileModal(false)}
         onProfileCreated={handleProfileCreated}
+      />
+
+      <WhatsAppShareModal
+        isOpen={showShareModal}
+        onClose={() => setShowShareModal(false)}
+        job={job}
       />
     </div>
   );

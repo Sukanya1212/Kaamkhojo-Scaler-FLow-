@@ -17,7 +17,11 @@ const profileSchema = new mongoose.Schema({
     default: 'Available'
   },
   availabilityLabel: { type: String, default: 'Available for work' },
-  verified: { type: Boolean, default: true }
+  verified: { type: Boolean, default: true },
+  // WhatsApp Referral attribution
+  referralCode: { type: String, index: true },
+  referredBy: { type: String },
+  referralCount: { type: Number, default: 0 }
 }, { timestamps: true });
 
 export default mongoose.model('Profile', profileSchema);

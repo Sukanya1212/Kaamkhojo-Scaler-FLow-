@@ -50,12 +50,12 @@ const SKILL_MAP = [
 ];
 
 const LOCATION_MAP = [
-  { name: 'Kanpur', patterns: [/kanpur/i, /कानपुर/i, /cawnpore/i, /kalyanpur/i, /kakadeo/i, /barra/i, /swaroop\s*nagar/i] },
-  { name: 'Lucknow', patterns: [/lucknow/i, /लखनऊ/i, /hazratganj/i, /gomti\s*nagar/i, /alambagh/i] },
-  { name: 'Delhi', patterns: [/delhi/i, /dilli/i, /दिल्ली/i, /noida/i, /gurgaon/i] },
-  { name: 'Varanasi', patterns: [/varanasi/i, /banaras/i, /बनारस/i, /वाराणसी/i] },
-  { name: 'Agra', patterns: [/agra/i, /आगरा/i] },
-  { name: 'Prayagraj', patterns: [/prayagraj/i, /allahabad/i, /इलाहाबाद/i, /प्रयागराज/i] }
+  { name: 'Kanpur', patterns: [/kanpur/i, /कानपुर/i, /cawnpore/i, /kalyanpur/i, /kakadeo/i, /barra/i, /swaroop\s*nagar/i, /govind\s*nagar/i] },
+  { name: 'Lucknow', patterns: [/lucknow/i, /लखनऊ/i, /hazratganj/i, /gomti\s*nagar/i, /alambagh/i, /indira\s*nagar/i, /charbagh/i, /chowk/i, /गोमती/i, /आलमबाग/i] },
+  { name: 'Agra', patterns: [/agra/i, /आगरा/i, /tajganj/i, /sikandra/i, /dayalbagh/i, /kamla\s*nagar/i, /ताजगंज/i, /सिकंदरा/i] },
+  { name: 'Prayagraj', patterns: [/prayagraj/i, /allahabad/i, /इलाहाबाद/i, /प्रयागराज/i, /naini/i, /jhunsi/i, /katra/i, /नैनी/i, /झूंसी/i] },
+  { name: 'Varanasi', patterns: [/varanasi/i, /banaras/i, /kashi/i, /बनारस/i, /वाराणसी/i, /काशी/i, /lanka/i, /sigra/i, /bhelupur/i, /sarnath/i, /लंका/i, /सिगरा/i] },
+  { name: 'Delhi', patterns: [/delhi/i, /dilli/i, /दिल्ली/i, /noida/i, /gurgaon/i] }
 ];
 
 export function parseSpokenQuery(text, lang = 'hi-IN') {

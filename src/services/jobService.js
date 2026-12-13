@@ -61,20 +61,22 @@ export const jobService = {
       results = results.filter(j => j.dailyWage >= minWage);
     }
 
-    // Skill-based matching & prioritization:
-    // If a skill or user profile skill is present, prioritize exact & related trade jobs to top
-    if (skill) {
-      const cleanSkill = skill.toLowerCase();
-      results.sort((a, b) => {
+    // Skill-based & Featured/Urgent prioritization:
+    // Featured/Urgent boosted jobs always surface first, then skill match & nearest distance
+    results.sort((a, b) => {
+      const aBoost = (a.isFeatured ? 2 : 0) + (a.isUrgent ? 1 : 0);
+      const bBoost = (b.isFeatured ? 2 : 0) + (b.isUrgent ? 1 : 0);
+      if (aBoost !== bBoost) return bBoost - aBoost;
+
+      if (skill) {
+        const cleanSkill = skill.toLowerCase();
         const aMatches = a.skill.toLowerCase().includes(cleanSkill) ? 1 : 0;
         const bMatches = b.skill.toLowerCase().includes(cleanSkill) ? 1 : 0;
-        if (aMatches !== bMatches) return bMatches - aMatches; // direct skill match first
-        return a.distance - b.distance; // nearest second
-      });
-    } else {
-      // Sort by nearest distance
-      results.sort((a, b) => a.distance - b.distance);
-    }
+        if (aMatches !== bMatches) return bMatches - aMatches;
+      }
+
+      return (a.distance || 5) - (b.distance || 5);
+    });
 
     return results;
   },

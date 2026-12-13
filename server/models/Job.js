@@ -34,6 +34,23 @@ const jobSchema = new mongoose.Schema({
   workDescriptionHi: { type: String },
   address: { type: String },
   tags: [{ type: String }],
+  // Viral WhatsApp Referral & Contractor Freemium Boost fields
+  shareCount: { type: Number, default: 0 },
+  isUrgent: { type: Boolean, default: false, index: true },
+  isFeatured: { type: Boolean, default: false, index: true },
+  boostPlan: {
+    type: String,
+    enum: ['free', 'urgent', 'sms_blast', 'combo'],
+    default: 'free'
+  },
+  featuredUntil: { type: Date },
+  smsBlast: {
+    sent: { type: Boolean, default: false },
+    recipientCount: { type: Number, default: 0 },
+    targetSkill: { type: String },
+    targetCity: { type: String },
+    sentAt: { type: Date }
+  },
   // Multi-worker categories for contractor postings
   workers: [workerSubSchema]
 }, { timestamps: true });

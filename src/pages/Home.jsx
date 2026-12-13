@@ -153,6 +153,16 @@ export default function Home() {
             {isHi ? 'माइक दबाकर बोलें (Tap to speak in Hindi)' : 'Tap to speak in English'}
           </p>
         </div>
+
+        {/* Zero Commission & 5-City Launch Trust Strip */}
+        <div className="mt-3.5 flex items-center justify-center gap-2 text-[11px] font-semibold text-emerald-100/95">
+          <ShieldCheck className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+          <span>
+            {isHi
+              ? '0% कमीशन • कारीगरों के लिए हमेशा मुफ़्त • 5 UP शहरों में उपलब्ध'
+              : '0% Commission • Free Forever for Workers • Live in 5 UP Cities'}
+          </span>
+        </div>
       </section>
 
       {/* Main Container below Banner */}

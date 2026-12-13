@@ -47,6 +47,17 @@ export const WorkerProvider = ({ children }) => {
   // 5. Toast / audio announcement state
   const [feedbackMessage, setFeedbackMessage] = useState(null);
 
+  // 6. Referral attribution (WhatsApp voice-note referrals)
+  const [referredBy, setReferredBy] = useState(() => {
+    return localStorage.getItem('kk_referred_by') || null;
+  });
+
+  useEffect(() => {
+    if (referredBy) {
+      localStorage.setItem('kk_referred_by', referredBy);
+    }
+  }, [referredBy]);
+
   useEffect(() => {
     localStorage.setItem('kk_language', language);
   }, [language]);
@@ -99,7 +110,11 @@ export const WorkerProvider = ({ children }) => {
   };
 
   const updateProfile = async (updatedFields) => {
-    const updated = { ...(profile || {}), ...updatedFields };
+    const updated = {
+      ...(profile || {}),
+      ...updatedFields,
+      ...(referredBy && !profile?.referredBy ? { referredBy } : {})
+    };
     setProfile(updated);
     // Explicitly send POST request to MongoDB backend API
     await profileService.saveProfile(updated);
@@ -134,7 +149,9 @@ export const WorkerProvider = ({ children }) => {
         activeVoiceSearch,
         setActiveVoiceSearch,
         feedbackMessage,
-        setFeedbackMessage
+        setFeedbackMessage,
+        referredBy,
+        setReferredBy
       }}
     >
       {children}

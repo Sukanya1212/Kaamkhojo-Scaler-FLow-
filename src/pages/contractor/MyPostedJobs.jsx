@@ -12,9 +12,13 @@ import {
   Eye,
   Phone,
   Clock,
-  ArrowRight
+  ArrowRight,
+  Flame,
+  MessageSquare,
+  Sparkles
 } from 'lucide-react';
 import TTSButton from '../../components/voice/TTSButton';
+import BoostJobModal from '../../components/contractor/BoostJobModal';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
 
@@ -36,6 +40,7 @@ export default function MyPostedJobs() {
 
   const [jobs, setJobs] = useState([]);
   const [selectedJobForModal, setSelectedJobForModal] = useState(null);
+  const [boostTargetJob, setBoostTargetJob] = useState(null);
 
   useEffect(() => {
     loadJobs();
@@ -135,6 +140,18 @@ export default function MyPostedJobs() {
                     <span className="text-[11px] text-brandMuted">
                       {job.createdAtFormatted || job.createdAt}
                     </span>
+                    {job.isUrgent && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
+                        <Flame className="w-2.5 h-2.5" />
+                        URGENT
+                      </span>
+                    )}
+                    {job.smsBlast?.sent && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+                        <MessageSquare className="w-2.5 h-2.5" />
+                        {job.smsBlast.recipientCount || 50} SMS
+                      </span>
+                    )}
                   </div>
 
                   <h3 className="text-sm font-bold text-brandCharcoal font-hindi leading-snug">
@@ -179,14 +196,27 @@ export default function MyPostedJobs() {
                   </span>
                 </span>
 
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1.5">
+                  {isActive && !(job.isFeatured && job.smsBlast?.sent) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setBoostTargetJob(job);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 border border-amber-300 hover:bg-amber-100 text-[11px] font-bold text-amber-900 active:scale-95"
+                    >
+                      <Sparkles className="w-3 h-3 text-amber-600" />
+                      <span>{isHi ? 'बूस्ट / SMS' : 'Boost'}</span>
+                    </button>
+                  )}
                   {isActive && (
                     <button
                       type="button"
                       onClick={(e) => handleMarkFilled(job.id, e)}
                       className="px-2.5 py-1 rounded-full bg-brandBg border border-brandBorder hover:border-secondary text-[11px] font-bold text-brandCharcoal active:scale-95"
                     >
-                      ✓ काम पूरा हुआ मार्क करें
+                      ✓ पूरा हुआ
                     </button>
                   )}
                   <span className="text-[11px] font-bold text-primary inline-flex items-center gap-0.5">
@@ -285,6 +315,13 @@ export default function MyPostedJobs() {
           </div>
         </div>
       )}
+
+      <BoostJobModal
+        isOpen={Boolean(boostTargetJob)}
+        onClose={() => setBoostTargetJob(null)}
+        job={boostTargetJob}
+        onBoosted={() => loadJobs()}
+      />
     </div>
   );
 }

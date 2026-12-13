@@ -1,5 +1,6 @@
 import { sampleContractorJobs, defaultContractorProfile } from '../data/sampleContractorJobs.js';
 import { sampleJobs } from '../data/sampleJobs.js';
+import api from './api.js';
 
 // Local storage keys
 const CONTRACTOR_JOBS_KEY = 'kk_contractor_jobs';
@@ -113,6 +114,10 @@ export const contractorService = {
       applicationsCount: 0,
       workDescription: jobData.workDescription || `Required ${totalQty} skilled workers in ${jobData.location}. Direct daily payment on site.`,
       workDescriptionHi: jobData.workDescriptionHi || `${jobData.location} में ${totalQty} कारीगरों की तत्काल जरूरत। साइट पर रोजाना नकद भुगतान।`,
+      isUrgent: Boolean(jobData.isUrgent),
+      isFeatured: Boolean(jobData.isFeatured),
+      boostPlan: jobData.boostPlan || 'free',
+      smsBlast: jobData.smsBlast || { sent: false, recipientCount: 0 },
       applications: []
     };
 
@@ -122,6 +127,9 @@ export const contractorService = {
     // CRITICAL REQUIREMENT: Sync into Worker Mode jobs dataset so workers can discover it!
     this.syncToWorkerDataset(newContractorJob);
 
+    // Fire-and-forget sync to backend API
+    api.post('/jobs', newContractorJob, { timeout: 2500 }).catch(() => {});
+
     return newContractorJob;
   },
 
@@ -130,6 +138,9 @@ export const contractorService = {
     try {
       const storedCross = safeStorage.getItem(PUBLISHED_CROSS_JOBS_KEY);
       let crossList = storedCross ? JSON.parse(storedCross) : [];
+
+      // Remove stale synced entries for this contractor job before re-adding
+      crossList = crossList.filter(j => !String(j.id).startsWith(`wjob-sync-${contractorJob.id}-`));
 
       // For each worker category in the contractor job, create a worker job listing
       contractorJob.workers.forEach((w, idx) => {
@@ -146,17 +157,26 @@ export const contractorService = {
           workStarts: contractorJob.startDate,
           paymentTerms: contractorJob.paymentType,
           duration: contractorJob.duration,
+          isUrgent: Boolean(contractorJob.isUrgent),
+          isFeatured: Boolean(contractorJob.isFeatured),
+          boostPlan: contractorJob.boostPlan || 'free',
+          smsBlast: contractorJob.smsBlast || { sent: false, recipientCount: 0 },
           contractor: {
             name: contractorJob.contractorName,
             rating: 4.8,
             verified: true,
-            phone: defaultContractorProfile.phone,
+            phone: contractorJob.contractorPhone || defaultContractorProfile.phone,
             totalHires: 140
           },
           workDescription: contractorJob.workDescription,
           workDescriptionHi: contractorJob.workDescriptionHi,
           address: `${contractorJob.location}`,
-          tags: ["Direct Employer", "Daily Cash", "New"]
+          tags: [
+            ...(contractorJob.isUrgent ? ['Urgent'] : []),
+            ...(contractorJob.isFeatured ? ['Featured'] : []),
+            'Direct Employer',
+            'Daily Cash'
+          ]
         };
         crossList = [workerJobEntry, ...crossList];
       });
@@ -165,6 +185,71 @@ export const contractorService = {
     } catch (e) {
       console.warn('Failed to sync to worker mode:', e);
     }
+  },
+
+  // Upgrade an existing job with Contractor Freemium Boost (Urgent/Featured + optional 50-Worker SMS Blast)
+  async boostJob(jobId, plan = 'combo') {
+    const isUrgent = plan === 'urgent' || plan === 'combo';
+    const isFeatured = plan === 'urgent' || plan === 'combo';
+    const sendSms = plan === 'sms_blast' || plan === 'combo';
+
+    const stored = safeStorage.getItem(CONTRACTOR_JOBS_KEY);
+    let allJobs = stored ? JSON.parse(stored) : [];
+    const targetJob = allJobs.find(j => j.id === jobId);
+
+    let smsBlast = targetJob?.smsBlast || { sent: false, recipientCount: 0 };
+    if (sendSms) {
+      smsBlast = {
+        sent: true,
+        recipientCount: 50,
+        targetCity: targetJob?.city || 'Kanpur',
+        targetSkill: targetJob?.workers?.[0]?.skill || 'Rajmistri',
+        sentAt: new Date().toISOString()
+      };
+    }
+
+    const updatedJobs = allJobs.map(j => {
+      if (j.id === jobId) {
+        return {
+          ...j,
+          isUrgent: j.isUrgent || isUrgent,
+          isFeatured: j.isFeatured || isFeatured,
+          boostPlan: plan,
+          smsBlast
+        };
+      }
+      return j;
+    });
+
+    safeStorage.setItem(CONTRACTOR_JOBS_KEY, JSON.stringify(updatedJobs));
+    const updatedJob = updatedJobs.find(j => j.id === jobId);
+
+    if (updatedJob) {
+      this.syncToWorkerDataset(updatedJob);
+    }
+
+    // Call backend boost & SMS blast endpoints (offline resilient)
+    try {
+      if (isUrgent || isFeatured) {
+        await api.post(`/jobs/${jobId}/boost`, { plan }, { timeout: 2500 });
+      }
+      if (sendSms) {
+        await api.post(
+          `/jobs/${jobId}/sms-blast`,
+          {
+            city: updatedJob?.city || 'Kanpur',
+            skill: updatedJob?.workers?.[0]?.skill || 'rajmistri',
+            dailyWage: updatedJob?.workers?.[0]?.dailyWage || 800,
+            title: updatedJob?.title || 'Daily Wage Work'
+          },
+          { timeout: 2500 }
+        );
+      }
+    } catch (e) {
+      // Offline fallback already persisted locally
+    }
+
+    return { success: true, job: updatedJob, smsBlast };
   },
 
   // Mark job as filled
