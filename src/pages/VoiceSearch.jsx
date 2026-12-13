@@ -313,7 +313,9 @@ export default function VoiceSearch() {
                 {isHi ? 'कृपया एक बात और बताएं:' : 'One more question:'}
               </h3>
               <p className="text-sm text-primary font-bold font-hindi">
-                "{parsedResult.followUpQuestionHi || parsedResult.followUpQuestion}"
+                "{isHi
+                  ? (parsedResult.followUpQuestionHi || parsedResult.followUpQuestion)
+                  : (parsedResult.followUpQuestion || parsedResult.followUpQuestionHi)}"
               </p>
             </div>
 

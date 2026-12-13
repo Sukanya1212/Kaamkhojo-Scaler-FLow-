@@ -20,6 +20,7 @@ import MicButton from '../../components/voice/MicButton';
 import SoundWaves from '../../components/voice/SoundWaves';
 import { useVoice } from '../../hooks/useVoice';
 import { parseContractorQuery } from '../../services/contractorIntentService';
+import { localizeText } from '../../utils/localize';
 import { useWorker } from '../../context/WorkerContext';
 import ManualJobForm from '../../components/contractor/ManualJobForm';
 import ContractorProfileModal from '../../components/contractor/ContractorProfileModal';
@@ -110,15 +111,16 @@ export default function VoiceJobCreation() {
 
       setPhase('extracted');
 
-      // Natural Pure Hindi summary feedback strictly matching screen text
       const workerSummary = parsed.workers.map(w => {
-        const name = (w.skillLabel || w.skill).split(' ')[0];
-        return `${w.quantity} ${name} (${w.dailyWage ? w.dailyWage + ' रुपये' : ''})`;
-      }).join(' और ');
+        const name = localizeText(w.skillLabel || w.skill, isHi);
+        return isHi
+          ? `${w.quantity} ${name} (${w.dailyWage ? w.dailyWage + ' रुपये' : ''})`
+          : `${w.quantity} ${name}${w.dailyWage ? ' at ' + w.dailyWage + ' rupees per day' : ''}`;
+      }).join(isHi ? ' और ' : ' and ');
 
       const spokenSummary = isHi
-        ? `जॉब की जानकारी तैयार है। स्थान ${parsed.location}, काम शुरू ${parsed.startDate} से, और ${workerSummary} चाहिए।`
-        : `Requirements ready: ${workerSummary} in ${parsed.location} starting ${parsed.startDate}.`;
+        ? `जॉब की जानकारी तैयार है। स्थान ${parsed.location}, काम शुरू ${localizeText(parsed.startDate, true)} से, और ${workerSummary} चाहिए।`
+        : `Job details ready: ${workerSummary} in ${parsed.location}, starting ${localizeText(parsed.startDate, false)}.`;
 
       setTimeout(() => {
         speak(spokenSummary, isHi ? 'hi-IN' : 'en-IN');
@@ -165,7 +167,9 @@ export default function VoiceJobCreation() {
             onClick={() => setShowManual(!showManual)}
             className="text-[11px] font-medium text-brandMuted underline"
           >
-            {showManual ? 'आवाज से बोलें' : 'टाइप करके टेस्ट करें'}
+            {showManual
+              ? (isHi ? 'आवाज से बोलें' : 'Speak with Voice')
+              : (isHi ? 'टाइप करके टेस्ट करें' : 'Type to Test')}
           </button>
         )}
       </div>
@@ -279,10 +283,10 @@ export default function VoiceJobCreation() {
                   <div key={idx} className="bg-brandBg border border-brandBorder rounded-xl p-2.5 flex items-center justify-between text-left">
                     <div>
                       <span className="text-xs font-bold text-brandCharcoal font-hindi">
-                        {w.quantity} × {w.skillLabel || w.skill}
+                        {w.quantity} × {localizeText(w.skillLabel || w.skill, isHi)}
                       </span>
                       <p className="text-[11px] text-brandMuted">
-                        स्थान: {extractedData.location} • {extractedData.startDate}
+                        {isHi ? 'स्थान: ' : 'Location: '}{extractedData.location} • {localizeText(extractedData.startDate, isHi)}
                       </p>
                     </div>
 
@@ -290,7 +294,7 @@ export default function VoiceJobCreation() {
                       <span className="text-xs font-bold text-primary-dark">
                         ₹{w.dailyWage || 500}
                       </span>
-                      <span className="text-[10px] text-brandMuted block">/ दिन</span>
+                      <span className="text-[10px] text-brandMuted block">{isHi ? '/ दिन' : '/ day'}</span>
                     </div>
                   </div>
                 ))}
@@ -332,7 +336,9 @@ export default function VoiceJobCreation() {
                 {isHi ? 'एक जानकारी और चाहिए:' : 'Additional detail needed:'}
               </h3>
               <p className="text-sm text-primary font-bold font-hindi">
-                "{extractedData.followUpQuestionHi || extractedData.followUpQuestion}"
+                "{isHi
+                  ? (extractedData.followUpQuestionHi || extractedData.followUpQuestion)
+                  : (extractedData.followUpQuestion || extractedData.followUpQuestionHi)}"
               </p>
             </div>
 
@@ -340,15 +346,15 @@ export default function VoiceJobCreation() {
             {extractedData.missingField === 'skill' ? (
               <div className="flex flex-wrap justify-center gap-2 pt-1">
                 {[
-                  { label: 'राजमिस्त्री (Mason)', val: 'rajmistri' },
-                  { label: 'मजदूर (Labour)', val: 'labour' },
-                  { label: 'इलेक्ट्रीशियन (Electrician)', val: 'electrician' },
-                  { label: 'प्लंबर (Plumber)', val: 'plumber' }
+                  { label: isHi ? 'राजमिस्त्री' : 'Mason', val: 'rajmistri' },
+                  { label: isHi ? 'मजदूर' : 'Labour', val: 'labour' },
+                  { label: isHi ? 'इलेक्ट्रीशियन' : 'Electrician', val: 'electrician' },
+                  { label: isHi ? 'प्लंबर' : 'Plumber', val: 'plumber' }
                 ].map(item => (
                   <button
                     key={item.val}
                     type="button"
-                    onClick={() => handleProcessSpeech(`${extractedData.rawText} मुझे ${item.val} चाहिए 700 rupaye daily`)}
+                    onClick={() => handleProcessSpeech(`${extractedData.rawText} ${item.val} 700 rupees daily`)}
                     className="px-3.5 py-2 rounded-full bg-brandBg border border-brandBorder hover:border-secondary text-xs font-bold text-brandCharcoal active:scale-95 transition-all"
                   >
                     {item.label}
@@ -361,10 +367,10 @@ export default function VoiceJobCreation() {
                   <button
                     key={wage}
                     type="button"
-                    onClick={() => handleProcessSpeech(`${extractedData.rawText} ${wage} rupaye daily dunga`)}
+                    onClick={() => handleProcessSpeech(`${extractedData.rawText} ${wage} rupees daily`)}
                     className="px-3 py-1.5 rounded-full bg-brandBg border border-brandBorder hover:border-secondary text-xs font-bold text-brandCharcoal active:scale-95"
                   >
-                    ₹{wage} / दिन
+                    ₹{wage} {isHi ? '/ दिन' : '/ day'}
                   </button>
                 ))}
               </div>

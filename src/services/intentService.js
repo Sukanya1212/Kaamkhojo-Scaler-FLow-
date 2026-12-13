@@ -64,7 +64,8 @@ export function parseSpokenQuery(text, lang = 'hi-IN') {
       intent: 'UNKNOWN',
       rawText: '',
       isComplete: false,
-      followUpQuestion: 'Aapko kaisa kaam chahiye? Kripya bolkar batayein.'
+      followUpQuestion: 'What kind of work are you looking for? Please speak.',
+      followUpQuestionHi: 'आपको कैसा काम चाहिए? कृपया बोलकर बताएं।'
     };
   }
 
@@ -163,7 +164,7 @@ export function parseSpokenQuery(text, lang = 'hi-IN') {
       location: null,
       radius: null,
       isComplete: false,
-      followUpQuestion: 'Aapko kis tarah ka kaam chahiye? Jaise rajmistri, labour ya electrician?',
+      followUpQuestion: 'What kind of work are you looking for? For example mason, labour, or electrician?',
       followUpQuestionHi: 'आपको किस तरह का काम चाहिए? जैसे राजमिस्त्री, मजदूर या इलेक्ट्रीशियन?'
     };
   }

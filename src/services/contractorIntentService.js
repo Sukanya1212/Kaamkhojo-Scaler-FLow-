@@ -97,7 +97,8 @@ export function parseContractorQuery(text, lang = 'hi-IN') {
       intent: 'UNKNOWN',
       rawText: '',
       isComplete: false,
-      followUpQuestion: 'Aapko kitne aur kis tarah ke workers chahiye? Kripya bolkar batayein.'
+      followUpQuestion: 'How many workers and which trade do you need? Please tell me.',
+      followUpQuestionHi: 'आपको कितने और किस तरह के कारीगर चाहिए? कृपया बोलकर बताएं।'
     };
   }
 
@@ -220,16 +221,16 @@ export function parseContractorQuery(text, lang = 'hi-IN') {
   if (workers.length === 0) {
     isComplete = false;
     missingField = 'skill';
-    followUpQuestion = "Aapko kis tarah ke workers chahiye? Jaise rajmistri, labour ya electrician?";
-    followUpQuestionHi = "आपको किस तरह के कारीगर चाहिए? जैसे राजमिस्त्री, मजदूर या इलेक्ट्रीशियन?";
+    followUpQuestion = 'What type of workers do you need? For example mason, labour, or electrician?';
+    followUpQuestionHi = 'आपको किस तरह के कारीगर चाहिए? जैसे राजमिस्त्री, मजदूर या इलेक्ट्रीशियन?';
   } else {
     // Check if any worker category has missing wage
     const missingWageWorker = workers.find(w => !w.dailyWage);
     if (missingWageWorker) {
       isComplete = false;
       missingField = 'wage';
-      followUpQuestion = `Aap ${missingWageWorker.skill} ko kitna daily payment denge?`;
-      followUpQuestionHi = `आप ${missingWageWorker.skillLabel.split(' ')[0]} को कितनी दिहाड़ी (daily payment) देंगे?`;
+      followUpQuestion = `How much daily wage will you pay for ${missingWageWorker.skill}?`;
+      followUpQuestionHi = `आप ${missingWageWorker.skillLabel.split(' ')[0]} को कितनी दिहाड़ी देंगे?`;
     }
   }
 
