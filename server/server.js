@@ -235,9 +235,22 @@ app.post('/api/profile', async (req, res) => {
       return res.status(201).json({ success: true, profile });
     }
 
-    // In-memory fallback
-    memoryProfiles = [profileData];
-    res.status(201).json({ success: true, profile: profileData });
+    // In-memory fallback: upsert by normalized 10-digit phone instead of overwriting all users
+    const cleanPhone = String(profileData.phone || '').replace(/\D/g, '').slice(-10);
+    const normalizedProfile = {
+      ...profileData,
+      phone: cleanPhone || profileData.phone,
+      password: String(profileData.password || '1234').trim()
+    };
+    const existingIdx = memoryProfiles.findIndex(
+      (p) => String(p.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone
+    );
+    if (existingIdx >= 0) {
+      memoryProfiles[existingIdx] = { ...memoryProfiles[existingIdx], ...normalizedProfile };
+    } else {
+      memoryProfiles.unshift(normalizedProfile);
+    }
+    res.status(201).json({ success: true, profile: normalizedProfile });
   } catch (err) {
     console.error('❌ Error saving profile:', err);
     res.status(500).json({ success: false, error: err.message });
@@ -281,7 +294,7 @@ app.post('/api/login', async (req, res) => {
       }
 
       // Check password
-      if (profile.password && profile.password !== password) {
+      if (profile.password && String(profile.password).trim() !== String(password).trim()) {
         return res.status(401).json({ success: false, message: 'गलत पासवर्ड (Incorrect Password)। कृपया सही पासवर्ड डालें।' });
       }
 
@@ -290,9 +303,9 @@ app.post('/api/login', async (req, res) => {
     }
 
     // In-memory fallback
-    const foundMem = memoryProfiles.find(p => (p.phone || '').replace(/\D/g, '').includes(cleanPhone));
+    const foundMem = memoryProfiles.find(p => (p.phone || '').replace(/\D/g, '').slice(-10) === cleanPhone);
     if (foundMem) {
-      if (foundMem.password && foundMem.password !== password) {
+      if (foundMem.password && String(foundMem.password).trim() !== String(password).trim()) {
         return res.status(401).json({ success: false, message: 'गलत पासवर्ड (Incorrect Password)।' });
       }
       return res.json({ success: true, profile: foundMem });

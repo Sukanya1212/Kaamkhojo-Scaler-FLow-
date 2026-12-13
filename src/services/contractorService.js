@@ -6,6 +6,9 @@ import api from './api.js';
 const CONTRACTOR_JOBS_KEY = 'kk_contractor_jobs';
 const PUBLISHED_CROSS_JOBS_KEY = 'kk_published_worker_jobs';
 const CONTRACTOR_PROFILE_KEY = 'kk_contractor_profile';
+const CONTRACTOR_ACCOUNTS_KEY = 'kk_contractor_accounts';
+
+const normalizePhone10 = (phone = '') => String(phone).replace(/\D/g, '').slice(-10);
 
 // Safe memory storage fallback for SSR/Node environments
 const memoryStorage = new Map();
@@ -402,47 +405,87 @@ export const contractorService = {
     return null; // Null initially so contractor is prompted to create profile before posting
   },
 
+  getSavedContractorAccounts() {
+    try {
+      const stored = safeStorage.getItem(CONTRACTOR_ACCOUNTS_KEY);
+      return stored ? JSON.parse(stored) : [];
+    } catch (e) {
+      return [];
+    }
+  },
+
   saveContractorProfile(profileData) {
+    const cleanPhone = normalizePhone10(profileData.phone);
     const profile = {
       id: profileData.id || `contractor-${Date.now()}`,
-      name: profileData.name || 'Contractor',
-      company: profileData.company || `${profileData.name || 'Contractor'} Construction`,
-      phone: profileData.phone || '',
-      password: profileData.password || '',
+      name: (profileData.name || 'Contractor').trim(),
+      company: (profileData.company || `${profileData.name || 'Contractor'} Construction`).trim(),
+      phone: cleanPhone || (profileData.phone || '').trim(),
+      password: String(profileData.password || '1234').trim(),
       location: profileData.location || profileData.city || 'Kanpur',
       verified: true,
       rating: 4.8,
-      createdAt: new Date().toISOString()
+      createdAt: profileData.createdAt || new Date().toISOString()
     };
+
+    // Save active session
     safeStorage.setItem(CONTRACTOR_PROFILE_KEY, JSON.stringify(profile));
+
+    // Also persist in registered accounts registry so logout never deletes credentials
+    if (cleanPhone) {
+      const accounts = this.getSavedContractorAccounts();
+      const idx = accounts.findIndex((a) => normalizePhone10(a.phone) === cleanPhone);
+      if (idx >= 0) {
+        accounts[idx] = { ...accounts[idx], ...profile };
+      } else {
+        accounts.unshift(profile);
+      }
+      safeStorage.setItem(CONTRACTOR_ACCOUNTS_KEY, JSON.stringify(accounts));
+    }
+
     return profile;
   },
 
   loginContractor(phone, password) {
-    const existing = this.getContractorProfile();
-    if (existing && existing.phone === phone) {
-      if (!existing.password || existing.password === password) {
+    const cleanPhone = normalizePhone10(phone);
+    const cleanPass = String(password || '').trim();
+
+    // 1. Check active session + persistent accounts registry
+    const active = this.getContractorProfile();
+    const accounts = this.getSavedContractorAccounts();
+    const pool = active ? [active, ...accounts] : accounts;
+
+    const existing = pool.find((acc) => normalizePhone10(acc.phone) === cleanPhone);
+    if (existing) {
+      if (!existing.password || String(existing.password).trim() === cleanPass) {
+        // Restore active session
+        safeStorage.setItem(CONTRACTOR_PROFILE_KEY, JSON.stringify(existing));
         return { success: true, profile: existing };
       } else {
-        return { success: false, message: 'गलत पासवर्ड दर्ज किया गया है।' };
+        return { success: false, message: 'गलत पासवर्ड दर्ज किया गया है। (Incorrect password)' };
       }
     }
-    // If not found in localStorage, check default demo contractor
-    if (phone === defaultContractorProfile.phone || phone.endsWith('43210') || phone === '9876543210') {
+
+    // 2. Fallback: check default demo contractor (9876543210)
+    if (cleanPhone === '9876543210') {
       const demoProfile = {
         ...defaultContractorProfile,
-        password: password || '1234'
+        phone: '9876543210',
+        password: cleanPass || '1234'
       };
       this.saveContractorProfile(demoProfile);
       return { success: true, profile: demoProfile };
     }
+
     return { success: false, message: 'इस मोबाइल नंबर से ठेकेदार प्रोफाइल नहीं मिली। कृपया पहले प्रोफाइल बनाएं।' };
   },
 
   logoutContractor() {
-    safeStorage.setItem(CONTRACTOR_PROFILE_KEY, '');
+    // Only clear active session; keep kk_contractor_accounts intact so re-login works
     if (typeof window !== 'undefined' && window.localStorage) {
       window.localStorage.removeItem(CONTRACTOR_PROFILE_KEY);
+    } else {
+      safeStorage.setItem(CONTRACTOR_PROFILE_KEY, '');
     }
     return true;
   }
