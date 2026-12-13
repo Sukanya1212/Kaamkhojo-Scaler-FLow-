@@ -45,12 +45,21 @@ export default function Home() {
 
   useEffect(() => {
     async function loadJobs() {
-      // Prioritize worker's own trade skill if logged in
-      const searchCriteria = {
+      // 1. Try worker's city + trade skill first
+      let results = await jobService.getJobs({
         location: userLocation.city || 'Kanpur',
         skill: profile?.primarySkill || null
-      };
-      const results = await jobService.getJobs(searchCriteria);
+      });
+      // 2. If none match the worker's exact trade, show all jobs in their city
+      if (results.length === 0 && profile?.primarySkill) {
+        results = await jobService.getJobs({
+          location: userLocation.city || 'Kanpur'
+        });
+      }
+      // 3. If still none in that city, show all active jobs across cities
+      if (results.length === 0) {
+        results = await jobService.getJobs({});
+      }
       setNearbyJobs(results.slice(0, 4));
     }
     loadJobs();

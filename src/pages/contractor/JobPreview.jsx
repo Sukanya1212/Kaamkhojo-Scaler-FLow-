@@ -88,12 +88,13 @@ export default function JobPreview() {
       await contractorService.boostJob(created.id, boostPlan);
     }
 
-    setTimeout(() => {
-      setIsSubmitting(false);
-      navigate('/contractor/published-success', {
-        state: { publishedJob: contractorService.getJobById(created.id) || created }
-      });
-    }, 300);
+    // Ensure the job is uploaded to the backend database before navigating
+    await contractorService.uploadJob(created);
+
+    setIsSubmitting(false);
+    navigate('/contractor/published-success', {
+      state: { publishedJob: contractorService.getJobById(created.id) || created }
+    });
   };
 
   const previewSpeech = `जॉब प्रीव्यू: स्थान ${form.location}। काम शुरू ${form.startDate} से। कुल ${form.workers.length} तरह के कारीगर चाहिए: ${form.workers.map(w => `${w.quantity} ${w.skill}, दिहाड़ी ${w.dailyWage} रुपये`).join(', ')}।`;
