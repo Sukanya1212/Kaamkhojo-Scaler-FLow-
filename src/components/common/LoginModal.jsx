@@ -82,7 +82,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
         <form onSubmit={handleLogin} className="space-y-3 text-left text-xs pt-1">
           <div>
             <label className="text-[11px] font-bold text-brandCharcoal block mb-1">
-              मोबाइल नंबर (10-Digit Mobile Number)
+              {isHi ? 'मोबाइल नंबर (10 अंक)' : '10-Digit Mobile Number'}
             </label>
             <div className="relative">
               <span className="absolute left-3 top-2.5 text-xs text-brandMuted font-bold">+91</span>
@@ -100,7 +100,7 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
 
           <div>
             <label className="text-[11px] font-bold text-brandCharcoal block mb-1">
-              पासवर्ड / सुरक्षा पिन (Password / PIN)
+              {isHi ? 'पासवर्ड / सुरक्षा पिन' : 'Password / Security PIN'}
             </label>
             <input
               type="password"

@@ -30,6 +30,7 @@ import { useWorker } from '../context/WorkerContext';
 import { speakText, stopSpeech } from '../services/voiceService';
 import { useVoice } from '../hooks/useVoice';
 import { parseSpokenQuery } from '../services/intentService';
+import { localizeText, localizeDescription } from '../utils/localize';
 
 /**
  * Screen 4: Job Details
@@ -102,7 +103,10 @@ export default function JobDetails() {
       if (parsed.intent === 'APPLY_FOR_JOB' || /apply|aavedan|kaam.*chahiye/i.test(transcript)) {
         handleApply();
       } else {
-        speakText('कृपया बोलें: "इस काम के लिए अप्लाई करो"', language);
+        speakText(
+          isHi ? 'कृपया बोलें: "इस काम के लिए अप्लाई करो"' : 'Please say: "Apply for this job"',
+          language
+        );
       }
     }
   }, [transcript]);
@@ -146,9 +150,13 @@ export default function JobDetails() {
       setIsApplyingVoice(false);
     } else {
       setIsApplyingVoice(true);
-      speakText('अप्लाई करने के लिए बोलिए: "अप्लाई करो"', language, () => {
-        startListening();
-      });
+      speakText(
+        isHi ? 'अप्लाई करने के लिए बोलिए: "अप्लाई करो"' : 'To apply, please say: "Apply"',
+        language,
+        () => {
+          startListening();
+        }
+      );
     }
   };
 
@@ -165,18 +173,29 @@ export default function JobDetails() {
   if (!job) {
     return (
       <div className="p-8 text-center bg-brandSurface border border-brandBorder rounded-3xl space-y-3">
-        <p className="text-sm font-bold text-brandCharcoal">काम की जानकारी नहीं मिली।</p>
+        <p className="text-sm font-bold text-brandCharcoal">
+          {isHi ? 'काम की जानकारी नहीं मिली।' : 'Job details not found.'}
+        </p>
         <button
           onClick={() => navigate('/jobs')}
           className="px-4 py-2 bg-primary text-white text-xs font-bold rounded-full"
         >
-          वापस नौकरियों पर जाएं
+          {isHi ? 'वापस नौकरियों पर जाएं' : 'Back to Jobs'}
         </button>
       </div>
     );
   }
 
-  const detailedSpeechText = `${job.title}। ठेकेदार: ${job.contractor.name}। स्थान: ${job.location}। दिहाड़ी: ${job.dailyWage} रुपये रोजाना। काम की अवधि: ${job.duration}। काम ${job.workStarts} से शुरू होगा। कुल ${job.workersRequired} वर्कर की जरूरत है। भुगतान: ${job.paymentTerms}। विवरण: ${job.workDescriptionHi}`;
+  const displayTitle = localizeText(job.title, isHi);
+  const displaySkill = localizeText(job.skillLabel || job.skill, isHi);
+  const displayStarts = localizeText(job.workStarts, isHi);
+  const displayPayment = localizeText(job.paymentTerms, isHi);
+  const displayDuration = localizeText(job.duration, isHi);
+  const displayDesc = localizeDescription(job, isHi);
+
+  const detailedSpeechText = isHi
+    ? `${displayTitle}। ठेकेदार: ${job.contractor.name}। स्थान: ${job.location}। दिहाड़ी: ${job.dailyWage} रुपये रोजाना। काम की अवधि: ${displayDuration}। काम ${displayStarts} से शुरू होगा। कुल ${job.workersRequired} वर्कर की जरूरत है। भुगतान: ${displayPayment}। विवरण: ${displayDesc}`
+    : `${displayTitle}. Contractor: ${job.contractor.name}. Location: ${job.location}. Daily wage: ${job.dailyWage} rupees per day. Duration: ${displayDuration}. Starts ${displayStarts}. ${job.workersRequired} workers needed. Payment: ${displayPayment}. Details: ${displayDesc}`;
 
   return (
     <div className="space-y-4 pb-12">
@@ -224,7 +243,7 @@ export default function JobDetails() {
         <div>
           <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
             <span className="text-[11px] font-bold text-secondary uppercase tracking-wider">
-              {job.skillLabel}
+              {displaySkill}
             </span>
             {job.isUrgent && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-800 border border-amber-300">
@@ -240,7 +259,7 @@ export default function JobDetails() {
             )}
           </div>
           <h1 className="text-lg font-bold text-brandCharcoal font-hindi leading-snug">
-            {job.title}
+            {displayTitle}
           </h1>
         </div>
 
@@ -264,12 +283,12 @@ export default function JobDetails() {
         <div className="flex items-center justify-between p-3.5 bg-brandBg border border-brandBorder/80 rounded-2xl">
           <div>
             <span className="text-[11px] font-medium text-brandMuted block">
-              {isHi ? 'दिहाड़ी (Daily Wage)' : 'Daily Wage'}
+              {isHi ? 'दिहाड़ी' : 'Daily Wage'}
             </span>
             <div className="flex items-baseline gap-1 text-primary-dark font-bold">
               <span className="text-base">₹</span>
               <span className="text-2xl leading-none">{job.dailyWage}</span>
-              <span className="text-xs text-brandMuted font-medium">/ दिन</span>
+              <span className="text-xs text-brandMuted font-medium">{isHi ? '/ दिन' : '/ day'}</span>
             </div>
           </div>
 
@@ -278,7 +297,7 @@ export default function JobDetails() {
               {isHi ? 'भुगतान का नियम' : 'Payment Terms'}
             </span>
             <span className="text-xs font-bold text-brandCharcoal">
-              {job.paymentTerms}
+              {displayPayment}
             </span>
           </div>
         </div>
@@ -289,7 +308,9 @@ export default function JobDetails() {
             <Users className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
             <div>
               <span className="text-[10px] text-brandMuted block">{isHi ? 'ज़रूरत' : 'Required'}</span>
-              <span className="text-xs font-bold text-brandCharcoal">{job.workersRequired} वर्कर</span>
+              <span className="text-xs font-bold text-brandCharcoal">
+                {job.workersRequired} {isHi ? 'वर्कर' : 'Workers'}
+              </span>
             </div>
           </div>
 
@@ -297,7 +318,7 @@ export default function JobDetails() {
             <Calendar className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
             <div>
               <span className="text-[10px] text-brandMuted block">{isHi ? 'काम शुरू' : 'Starts'}</span>
-              <span className="text-xs font-bold text-brandCharcoal">{job.workStarts}</span>
+              <span className="text-xs font-bold text-brandCharcoal">{displayStarts}</span>
             </div>
           </div>
 
@@ -305,7 +326,7 @@ export default function JobDetails() {
             <Clock className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
             <div>
               <span className="text-[10px] text-brandMuted block">{isHi ? 'अवधि' : 'Duration'}</span>
-              <span className="text-xs font-bold text-brandCharcoal">{job.duration}</span>
+              <span className="text-xs font-bold text-brandCharcoal">{displayDuration}</span>
             </div>
           </div>
 
@@ -313,7 +334,9 @@ export default function JobDetails() {
             <MapPin className="w-4 h-4 text-secondary shrink-0 mt-0.5" />
             <div>
               <span className="text-[10px] text-brandMuted block">{isHi ? 'दूरी' : 'Distance'}</span>
-              <span className="text-xs font-bold text-brandCharcoal">{job.distance} km दूर</span>
+              <span className="text-xs font-bold text-brandCharcoal">
+                {job.distance} {isHi ? 'km दूर' : 'km away'}
+              </span>
             </div>
           </div>
         </div>
@@ -339,26 +362,23 @@ export default function JobDetails() {
                 )}
               </div>
               <p className="text-[11px] text-brandMuted">
-                ★ {job.contractor.rating} • {job.contractor.totalHires}+ काम दिए
+                ★ {job.contractor.rating} • {job.contractor.totalHires}+ {isHi ? 'काम दिए' : 'hires'}
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Work Description */}
+      {/* Work Description (Strictly in selected language) */}
       <div className="bg-brandSurface border border-brandBorder rounded-2xl p-4 shadow-subtle space-y-2">
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-bold text-brandMuted uppercase tracking-wider">
-            {isHi ? 'काम का विवरण (Work Details)' : 'Work Description'}
+            {isHi ? 'काम का विवरण' : 'Work Description'}
           </span>
-          <TTSButton text={job.workDescriptionHi} size="compact" />
+          <TTSButton text={displayDesc} size="compact" />
         </div>
         <p className="text-xs text-brandCharcoal font-hindi leading-relaxed">
-          {job.workDescriptionHi}
-        </p>
-        <p className="text-[11px] text-brandMuted leading-relaxed pt-1 border-t border-brandBorder/50">
-          {job.workDescription}
+          {displayDesc}
         </p>
       </div>
 

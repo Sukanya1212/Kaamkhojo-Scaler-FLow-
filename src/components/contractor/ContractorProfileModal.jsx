@@ -141,13 +141,32 @@ export default function ContractorProfileModal({
     }
   };
 
-  const stepSuggestions = {
-    1: ['रमेश शर्मा', 'राजेश कुमार', 'अमित सिंह', 'सुरेश यादव'],
-    2: ['शर्मा कंस्ट्रक्शन', 'कुमार बिल्डर्स', 'राजेश कांट्रेक्टर', 'न्यू इंडिया इंफ्रा'],
-    3: ['9876543210', '9839012345', '7007123456', '8800112233'],
-    4: ['1234', '4321', '5678', '0000'],
-    5: ['कानपुर', 'लखनऊ', 'आगरा', 'प्रयागराज', 'वाराणसी']
-  };
+  const stepSuggestions = isHi
+    ? {
+        1: ['रमेश शर्मा', 'राजेश कुमार', 'अमित सिंह', 'सुरेश यादव'],
+        2: ['शर्मा कंस्ट्रक्शन', 'कुमार बिल्डर्स', 'राजेश कांट्रेक्टर', 'न्यू इंडिया इंफ्रा'],
+        3: ['9876543210', '9839012345', '7007123456', '8800112233'],
+        4: ['1234', '4321', '5678', '0000'],
+        5: ['कानपुर', 'लखनऊ', 'आगरा', 'प्रयागराज', 'वाराणसी']
+      }
+    : {
+        1: ['Ramesh Sharma', 'Rajesh Kumar', 'Amit Singh', 'Suresh Yadav'],
+        2: ['Sharma Construction', 'Kumar Builders', 'Rajesh Contractors', 'New India Infra'],
+        3: ['9876543210', '9839012345', '7007123456', '8800112233'],
+        4: ['1234', '4321', '5678', '0000'],
+        5: ['Kanpur', 'Lucknow', 'Agra', 'Prayagraj', 'Varanasi']
+      };
+
+  // Keep visible assistant question synced whenever user switches Hindi <-> English
+  useEffect(() => {
+    if (isOpen && mode === 'voice') {
+      if (voiceStep === 6) {
+        setAssistantMessage(buildConfirmPrompt(formDataRef.current));
+      } else if (voicePrompts[voiceStep]) {
+        setAssistantMessage(isHi ? voicePrompts[voiceStep].hi : voicePrompts[voiceStep].en);
+      }
+    }
+  }, [language]);
 
   const clearListenTimer = () => {
     if (listenDelayTimerRef.current) {

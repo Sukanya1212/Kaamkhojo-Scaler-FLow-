@@ -1,18 +1,25 @@
 import React, { useState } from 'react';
-import { Volume2, VolumeX, Check, AlertCircle } from 'lucide-react';
+import { Volume2, VolumeX } from 'lucide-react';
 import { speakText, stopSpeech } from '../../services/voiceService';
+import { useWorker } from '../../context/WorkerContext';
 
 /**
  * Text-to-Speech Speaker Button
- * Allows workers with limited literacy to hear job cards, descriptions or confirmation texts aloud.
+ * Respects the active app language (Hindi or English) for both voice and button labels.
  */
 export default function TTSButton({
   text,
-  lang = 'hi-IN',
+  lang,
   size = 'default',
-  label = 'सुनें (Listen)',
+  label,
   className = ''
 }) {
+  const { language } = useWorker();
+  const effectiveLang = lang || language || 'hi-IN';
+  const isHi = effectiveLang.startsWith('hi');
+  const displayLabel = label || (isHi ? 'सुनें' : 'Listen');
+  const stopLabel = isHi ? 'रोकें' : 'Stop';
+
   const [isPlaying, setIsPlaying] = useState(false);
 
   const handleClick = (e) => {
@@ -22,7 +29,7 @@ export default function TTSButton({
       setIsPlaying(false);
     } else {
       setIsPlaying(true);
-      speakText(text, lang, () => {
+      speakText(text, effectiveLang, () => {
         setIsPlaying(false);
       });
     }
@@ -48,12 +55,12 @@ export default function TTSButton({
       {isPlaying ? (
         <>
           <VolumeX className="w-4 h-4 animate-pulse stroke-[2.2]" />
-          {!isCompact && <span>रोकें (Stop)</span>}
+          {!isCompact && <span>{stopLabel}</span>}
         </>
       ) : (
         <>
           <Volume2 className="w-4 h-4 text-primary stroke-[2.2]" />
-          {!isCompact && <span>{label}</span>}
+          {!isCompact && <span>{displayLabel}</span>}
         </>
       )}
     </button>

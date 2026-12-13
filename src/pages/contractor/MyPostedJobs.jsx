@@ -22,6 +22,7 @@ import TTSButton from '../../components/voice/TTSButton';
 import BoostJobModal from '../../components/contractor/BoostJobModal';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
+import { localizeText } from '../../utils/localize';
 import WorkerAvatar from '../../components/common/WorkerAvatar';
 
 /**
@@ -146,7 +147,12 @@ export default function MyPostedJobs() {
         ) : (
           jobs.map((job) => {
           const isActive = job.status === 'Active';
-          const ttsJob = `${job.title}। स्थान: ${job.location}। स्थिति: ${job.statusHi || job.status}। कुल ${job.totalWorkersRequired} वर्कर चाहिए। ${job.applicationsCount} कारीगरों ने आवेदन किया है।`;
+          const displayStatus = localizeText(job.statusHi || job.status, isHi);
+          const displayDate = localizeText(job.createdAtFormatted || job.createdAt, isHi);
+          const displayTitle = localizeText(job.title, isHi);
+          const ttsJob = isHi
+            ? `${displayTitle}। स्थान: ${job.location}। स्थिति: ${displayStatus}। कुल ${job.totalWorkersRequired} वर्कर चाहिए। ${job.applicationsCount} कारीगरों ने आवेदन किया है।`
+            : `${displayTitle}. Location: ${job.location}. Status: ${displayStatus}. ${job.totalWorkersRequired} workers required. ${job.applicationsCount} applications received.`;
 
           return (
             <div
@@ -166,10 +172,10 @@ export default function MyPostedJobs() {
                       }`}
                     >
                       <span className={`w-1.5 h-1.5 rounded-full ${isActive ? 'bg-emerald-600' : 'bg-gray-500'}`} />
-                      {job.statusHi || job.status}
+                      {displayStatus}
                     </span>
                     <span className="text-[11px] text-brandMuted">
-                      {job.createdAtFormatted || job.createdAt}
+                      {displayDate}
                     </span>
                     {job.isUrgent && (
                       <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-300">
@@ -186,7 +192,7 @@ export default function MyPostedJobs() {
                   </div>
 
                   <h3 className="text-sm font-bold text-brandCharcoal font-hindi leading-snug">
-                    {job.title}
+                    {displayTitle}
                   </h3>
                 </div>
 
@@ -202,7 +208,7 @@ export default function MyPostedJobs() {
                   </span>
                   <span className="flex items-center gap-1 text-primary font-bold">
                     <Users className="w-3.5 h-3.5" />
-                    {job.totalWorkersRequired} वर्कर चाहिए
+                    {job.totalWorkersRequired} {isHi ? 'वर्कर चाहिए' : 'Workers needed'}
                   </span>
                 </div>
 
@@ -247,7 +253,7 @@ export default function MyPostedJobs() {
                       onClick={(e) => handleMarkFilled(job.id, e)}
                       className="px-2.5 py-1 rounded-full bg-brandBg border border-brandBorder hover:border-secondary text-[11px] font-bold text-brandCharcoal active:scale-95"
                     >
-                      ✓ पूरा हुआ
+                      {isHi ? '✓ पूरा हुआ' : '✓ Mark Filled'}
                     </button>
                   )}
                   <button
@@ -259,7 +265,7 @@ export default function MyPostedJobs() {
                     <Trash2 className="w-3 h-3" />
                   </button>
                   <span className="text-[11px] font-bold text-primary inline-flex items-center gap-0.5">
-                    विवरण <ArrowRight className="w-3 h-3" />
+                    {isHi ? 'विवरण' : 'Details'} <ArrowRight className="w-3 h-3" />
                   </span>
                 </div>
               </div>
@@ -283,17 +289,17 @@ export default function MyPostedJobs() {
             <div className="flex items-start justify-between">
               <div>
                 <span className="text-[10px] font-bold text-secondary uppercase tracking-wider block">
-                  जॉब विवरण एवं आवेदन
+                  {isHi ? 'जॉब विवरण एवं आवेदन' : 'Job Details & Applications'}
                 </span>
                 <h2 className="text-base font-bold text-brandCharcoal font-hindi">
-                  {selectedJobForModal.title}
+                  {localizeText(selectedJobForModal.title, isHi)}
                 </h2>
               </div>
               <button
                 onClick={() => setSelectedJobForModal(null)}
                 className="text-xs font-bold text-brandMuted hover:text-brandCharcoal p-1"
               >
-                ✕ बंद करें
+                {isHi ? '✕ बंद करें' : '✕ Close'}
               </button>
             </div>
 
@@ -356,7 +362,7 @@ export default function MyPostedJobs() {
               onClick={() => setSelectedJobForModal(null)}
               className="w-full py-3 rounded-full bg-brandBg border border-brandBorder text-xs font-bold text-brandCharcoal"
             >
-              वापस जाएं
+              {isHi ? 'वापस जाएं' : 'Go Back'}
             </button>
           </div>
         </div>

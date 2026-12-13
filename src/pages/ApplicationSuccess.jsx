@@ -41,7 +41,9 @@ export default function ApplicationSuccess() {
     workStarts: 'Tomorrow (कल से)'
   };
 
-  const announcement = `बधाई हो! आपका आवेदन सफलतापूर्वक सबमिट हो गया है। काम: ${jobTitle}। ठेकेदार: ${contractorName}। ठेकेदार जल्द ही आपसे संपर्क करेंगे।`;
+  const announcement = isHi
+    ? `बधाई हो! आपका आवेदन सफलतापूर्वक सबमिट हो गया है। काम: ${jobTitle}। ठेकेदार: ${contractorName}। ठेकेदार जल्द ही आपसे संपर्क करेंगे।`
+    : `Congratulations! Your application has been submitted successfully. Job: ${jobTitle}. Contractor: ${contractorName}. The contractor will contact you soon.`;
 
   useEffect(() => {
     // Play celebratory earcon
@@ -138,7 +140,7 @@ export default function ApplicationSuccess() {
               {isHi ? 'तय दिहाड़ी' : 'Daily Wage'}
             </span>
             <p className="text-xs font-bold text-primary-dark mt-0.5">
-              ₹{dailyWage} / दिन
+              ₹{dailyWage} {isHi ? '/ दिन' : '/ day'}
             </p>
           </div>
         </div>

@@ -19,6 +19,7 @@ import {
 import TTSButton from '../../components/voice/TTSButton';
 import { useWorker } from '../../context/WorkerContext';
 import { contractorService } from '../../services/contractorService';
+import { localizeText } from '../../utils/localize';
 
 /**
  * Screen 4: Job Preview and Confirmation
@@ -97,7 +98,9 @@ export default function JobPreview() {
     });
   };
 
-  const previewSpeech = `जॉब प्रीव्यू: स्थान ${form.location}। काम शुरू ${form.startDate} से। कुल ${form.workers.length} तरह के कारीगर चाहिए: ${form.workers.map(w => `${w.quantity} ${w.skill}, दिहाड़ी ${w.dailyWage} रुपये`).join(', ')}।`;
+  const previewSpeech = isHi
+    ? `जॉब प्रीव्यू: स्थान ${form.location}। काम शुरू ${localizeText(form.startDate, true)} से। कुल ${form.workers.length} तरह के कारीगर चाहिए: ${form.workers.map(w => `${w.quantity} ${w.skill}, दिहाड़ी ${w.dailyWage} रुपये`).join(', ')}।`
+    : `Job Preview: Location ${form.location}. Starts ${localizeText(form.startDate, false)}. ${form.workers.length} worker categories: ${form.workers.map(w => `${w.quantity} ${w.skill} at ${w.dailyWage} rupees per day`).join(', ')}.`;
 
   return (
     <div className="space-y-4 pb-20">
@@ -134,7 +137,7 @@ export default function JobPreview() {
         <div className="grid grid-cols-2 gap-2.5 pt-1">
           <div className="bg-brandBg border border-brandBorder/80 rounded-2xl p-3">
             <label className="text-[10px] font-bold text-brandMuted uppercase block mb-1">
-              स्थान (City / Location)
+              {isHi ? 'स्थान (शहर)' : 'City / Location'}
             </label>
             <input
               type="text"
@@ -146,11 +149,11 @@ export default function JobPreview() {
 
           <div className="bg-brandBg border border-brandBorder/80 rounded-2xl p-3">
             <label className="text-[10px] font-bold text-brandMuted uppercase block mb-1">
-              काम कब से शुरू (Start Date)
+              {isHi ? 'काम कब से शुरू' : 'Start Date'}
             </label>
             <input
               type="text"
-              value={form.startDate}
+              value={localizeText(form.startDate, isHi)}
               onChange={(e) => setForm({ ...form, startDate: e.target.value })}
               className="w-full bg-brandSurface border border-brandBorder rounded-xl px-2.5 py-1.5 text-xs font-bold text-brandCharcoal focus:outline-none focus:border-secondary"
             />
@@ -182,7 +185,7 @@ export default function JobPreview() {
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex-1">
                     <label className="text-[10px] text-brandMuted font-bold uppercase block mb-0.5">
-                      हुनर (Skill Category)
+                      {isHi ? 'हुनर (श्रेणी)' : 'Skill Category'}
                     </label>
                     <input
                       type="text"
@@ -207,7 +210,7 @@ export default function JobPreview() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="text-[10px] text-brandMuted font-bold uppercase block mb-0.5">
-                      संख्या (Count)
+                      {isHi ? 'संख्या' : 'Count'}
                     </label>
                     <input
                       type="number"
@@ -220,7 +223,7 @@ export default function JobPreview() {
 
                   <div>
                     <label className="text-[10px] text-brandMuted font-bold uppercase block mb-0.5">
-                      दिहाड़ी ₹ / दिन (Daily Wage)
+                      {isHi ? 'दिहाड़ी ₹ / दिन' : 'Daily Wage (₹/day)'}
                     </label>
                     <input
                       type="number"
@@ -241,19 +244,19 @@ export default function JobPreview() {
         <div className="grid grid-cols-2 gap-2.5 pt-1 text-xs">
           <div className="bg-brandBg border border-brandBorder/80 rounded-2xl p-2.5">
             <span className="text-[10px] font-bold text-brandMuted uppercase block">
-              भुगतान का प्रकार
+              {isHi ? 'भुगतान का प्रकार' : 'Payment Type'}
             </span>
             <span className="font-bold text-brandCharcoal mt-0.5 block">
-              {form.paymentType || 'Daily Cash'}
+              {localizeText(form.paymentType || 'Daily Cash', isHi)}
             </span>
           </div>
 
           <div className="bg-brandBg border border-brandBorder/80 rounded-2xl p-2.5">
             <span className="text-[10px] font-bold text-brandMuted uppercase block">
-              काम की अवधि
+              {isHi ? 'काम की अवधि' : 'Work Duration'}
             </span>
             <span className="font-bold text-brandCharcoal mt-0.5 block">
-              {form.duration || '7 Days'}
+              {localizeText(form.duration || '7 Days', isHi)}
             </span>
           </div>
         </div>
@@ -324,7 +327,11 @@ export default function JobPreview() {
             onClick={handlePublish}
             className="flex-1 py-3.5 px-4 rounded-full bg-primary hover:bg-primary-dark text-white font-bold text-sm shadow-subtle flex items-center justify-center gap-2 active:scale-[0.99] transition-transform"
           >
-            <span>{isSubmitting ? 'पब्लिश हो रहा है...' : (isHi ? 'जॉब पब्लिश करें (Publish Job)' : 'Publish Job')}</span>
+            <span>
+              {isSubmitting
+                ? (isHi ? 'पब्लिश हो रहा है...' : 'Publishing...')
+                : (isHi ? 'जॉब पब्लिश करें' : 'Publish Job')}
+            </span>
             <Send className="w-4 h-4" />
           </button>
         </div>

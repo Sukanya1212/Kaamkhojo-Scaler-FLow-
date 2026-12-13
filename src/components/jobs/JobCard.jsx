@@ -4,6 +4,7 @@ import { MapPin, Users, Calendar, ArrowRight, CheckCircle2, Share2, Flame, Star 
 import TTSButton from '../voice/TTSButton';
 import WhatsAppShareModal from '../voice/WhatsAppShareModal';
 import { useWorker } from '../../context/WorkerContext';
+import { localizeText } from '../../utils/localize';
 
 export default function JobCard({ job }) {
   const navigate = useNavigate();
@@ -14,9 +15,13 @@ export default function JobCard({ job }) {
 
   const [showShareModal, setShowShareModal] = useState(false);
 
-  // Formatted natural Hindi read-aloud sentence for TTS
-  const cleanTitle = (job.skillLabel || job.title).replace(/\(.*?\)/g, '').trim();
-  const speechText = `${cleanTitle} का काम। स्थान ${job.location}, यह आपकी जगह से ${job.distance} किलोमीटर दूर है। इसमें ${job.dailyWage} रुपये रोजाना नकद दिहाड़ी मिलेगी। कुल ${job.workersRequired} कारीगर चाहिए, और काम ${job.workStarts} शुरू होगा।`;
+  // Localized fields & TTS read-aloud in the user's selected language
+  const displaySkill = localizeText(job.skillLabel || job.skill, isHi);
+  const displayTitle = localizeText(job.title, isHi);
+  const displayStarts = localizeText(job.workStarts, isHi);
+  const speechText = isHi
+    ? `${displaySkill} का काम। स्थान ${job.location}, यह आपकी जगह से ${job.distance} किलोमीटर दूर है। इसमें ${job.dailyWage} रुपये रोजाना नकद दिहाड़ी मिलेगी। कुल ${job.workersRequired} कारीगर चाहिए, और काम ${displayStarts} शुरू होगा।`
+    : `${displayTitle} in ${job.location}, ${job.distance} kilometers away. Daily wage is ${job.dailyWage} rupees per day. ${job.workersRequired} workers required, starting ${displayStarts}.`;
 
   const isHighlighted = Boolean(job.isFeatured || job.isUrgent);
 
@@ -57,10 +62,10 @@ export default function JobCard({ job }) {
           <div className="flex items-start justify-between gap-2 mb-2.5">
             <div className="flex flex-col">
               <span className="text-[11px] font-semibold text-secondary uppercase tracking-wider">
-                {job.skillLabel || job.skill}
+                {displaySkill}
               </span>
               <h3 className="text-base font-bold text-brandCharcoal leading-snug group-hover:text-primary transition-colors mt-0.5">
-                {job.title}
+                {displayTitle}
               </h3>
             </div>
 
@@ -98,7 +103,7 @@ export default function JobCard({ job }) {
             <div className="flex items-center gap-1.5 text-brandCharcoal">
               <Calendar className="w-3.5 h-3.5 text-secondary shrink-0" />
               <span className="truncate">
-                {job.workStarts}
+                {displayStarts}
               </span>
             </div>
           </div>
@@ -108,7 +113,7 @@ export default function JobCard({ job }) {
         <div className="flex items-center justify-between gap-2 pt-1 border-t border-brandBorder/50 mt-1">
           <div className="flex items-center gap-1.5">
             {/* Listen Action Button */}
-            <TTSButton text={speechText} label="सुनें" size="default" />
+            <TTSButton text={speechText} label={isHi ? 'सुनें' : 'Listen'} size="default" />
 
             {/* 1-Tap WhatsApp Referral Share Button */}
             <button

@@ -55,38 +55,50 @@ export default function JobResults() {
         setJobs(results);
         setLoading(false);
 
-        // Natural, complete Hindi spoken description of matching jobs
+        // Natural spoken description of matching jobs in the selected language
         if (results.length > 0) {
           const count = results.length;
-          const cityName = activeCity || 'उत्तर प्रदेश';
+          const cityName = activeCity || (isHi ? 'उत्तर प्रदेश' : 'Uttar Pradesh');
 
-          let announcement = `${cityName} में आपके लिए ${count} काम मिले हैं। `;
+          let announcement = isHi
+            ? `${cityName} में आपके लिए ${count} काम मिले हैं। `
+            : `Found ${count} jobs for you in ${cityName}. `;
 
           if (count === 1) {
             const j1 = results[0];
             const cleanTitle = (j1.skillLabel || j1.title).replace(/\(.*?\)/g, '').replace(/[()]/g, '').trim();
-            announcement += `यह काम ${cleanTitle} का है, जिसमें ${j1.dailyWage} रुपये रोजाना दिहाड़ी मिलेगी, और यह जगह ${j1.distance} किलोमीटर दूर है।`;
+            announcement += isHi
+              ? `यह काम ${cleanTitle} का है, जिसमें ${j1.dailyWage} रुपये रोजाना दिहाड़ी मिलेगी, और यह जगह ${j1.distance} किलोमीटर दूर है।`
+              : `This job is for ${cleanTitle} with a daily wage of ${j1.dailyWage} rupees, ${j1.distance} kilometers away.`;
           } else if (count >= 2) {
             const j1 = results[0];
             const j2 = results[1];
             const title1 = (j1.skillLabel || j1.title).replace(/\(.*?\)/g, '').replace(/[()]/g, '').trim();
             const title2 = (j2.skillLabel || j2.title).replace(/\(.*?\)/g, '').replace(/[()]/g, '').trim();
 
-            announcement += `पहला काम ${title1} का है जिसमें ${j1.dailyWage} रुपये दिहाड़ी है, और दूसरा काम ${title2} का है जिसमें ${j2.dailyWage} रुपये रोजाना मिलेंगे।`;
+            announcement += isHi
+              ? `पहला काम ${title1} का है जिसमें ${j1.dailyWage} रुपये दिहाड़ी है, और दूसरा काम ${title2} का है जिसमें ${j2.dailyWage} रुपये रोजाना मिलेंगे।`
+              : `First job is ${title1} paying ${j1.dailyWage} rupees per day, and second is ${title2} paying ${j2.dailyWage} rupees per day.`;
 
             if (count > 2) {
-              announcement += ` इसके अलावा ${count - 2} और काम भी उपलब्ध हैं।`;
+              announcement += isHi
+                ? ` इसके अलावा ${count - 2} और काम भी उपलब्ध हैं।`
+                : ` Plus ${count - 2} more jobs available.`;
             }
           }
 
           console.log('[KaamKhojo TTS]', announcement);
-          // Small delay so page transition completes and speech engine is unblocked
           setTimeout(() => {
             speakText(announcement, language);
           }, 350);
         } else {
           setTimeout(() => {
-            speakText('माफ कीजिए, इस खोज के लिए अभी कोई काम नहीं मिला। कृपया दूरी बढ़ाकर या दूसरा हुनर बोलकर खोजें।', language);
+            speakText(
+              isHi
+                ? 'माफ कीजिए, इस खोज के लिए अभी कोई काम नहीं मिला। कृपया दूरी बढ़ाकर या दूसरा हुनर बोलकर खोजें।'
+                : 'Sorry, no jobs were found for this search. Please try another city or trade.',
+              language
+            );
           }, 350);
         }
       }
@@ -256,10 +268,12 @@ export default function JobResults() {
           </div>
           <div className="space-y-1">
             <h3 className="text-base font-bold text-brandCharcoal font-hindi">
-              कोई काम नहीं मिला
+              {isHi ? 'कोई काम नहीं मिला' : 'No Jobs Found'}
             </h3>
             <p className="text-xs text-brandMuted max-w-xs mx-auto">
-              आपकी खोज के अनुसार कोई नौकरी नहीं मिली। कृपया दूरी बढ़ाकर या कोई अन्य हुनर बोलकर खोजें।
+              {isHi
+                ? 'आपकी खोज के अनुसार कोई नौकरी नहीं मिली। कृपया दूरी बढ़ाकर या कोई अन्य हुनर बोलकर खोजें।'
+                : 'No jobs matched your search. Try switching cities or searching for another trade.'}
             </p>
           </div>
           <button
@@ -268,7 +282,7 @@ export default function JobResults() {
               setActiveVoiceSearch({
                 skill: null,
                 skillLabel: null,
-                location: 'Kanpur',
+                location: null,
                 radius: 10,
                 minWage: null,
                 rawQuery: '',
@@ -277,7 +291,7 @@ export default function JobResults() {
             }}
             className="px-4 py-2 bg-primary text-white text-xs font-bold rounded-full"
           >
-            सभी उपलब्ध काम दिखाएं
+            {isHi ? 'सभी उपलब्ध काम दिखाएं' : 'Show All Available Jobs'}
           </button>
         </div>
       )}
