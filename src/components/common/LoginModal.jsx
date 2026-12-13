@@ -34,7 +34,14 @@ export default function LoginModal({ isOpen, onClose, onLoginSuccess }) {
 
     if (result.success && result.profile) {
       updateProfile(result.profile);
-      onLoginSuccess(result.profile);
+      setPhoneNumber('');
+      setPassword('');
+      if (onLoginSuccess) {
+        onLoginSuccess(result.profile);
+      }
+      if (onClose) {
+        onClose();
+      }
     } else {
       setErrorMsg(result.message || (isHi ? 'लॉगिन असफल रहा। कृपया नंबर और पासवर्ड जांचें।' : 'Login failed. Please check phone and password.'));
     }

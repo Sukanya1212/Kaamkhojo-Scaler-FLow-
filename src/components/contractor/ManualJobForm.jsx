@@ -72,15 +72,21 @@ export default function ManualJobForm({ onPreviewJob }) {
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    const totalQty = workers.reduce((acc, w) => acc + (parseInt(w.quantity, 10) || 1), 0);
-    const primaryWorker = workers[0];
-    const generatedTitle = workers.length > 1
-      ? `${workers.map(w => w.skill).join(' & ')} Required`
+    const normalizedWorkers = workers.map((w) => ({
+      ...w,
+      quantity: Math.max(1, parseInt(w.quantity, 10) || 1),
+      dailyWage: Math.max(1, parseInt(w.dailyWage, 10) || 500)
+    }));
+
+    const totalQty = normalizedWorkers.reduce((acc, w) => acc + w.quantity, 0);
+    const primaryWorker = normalizedWorkers[0];
+    const generatedTitle = normalizedWorkers.length > 1
+      ? `${normalizedWorkers.map(w => w.skill).join(' & ')} Required`
       : `${primaryWorker.skill} Required (${location.split(',')[0].trim()})`;
 
     const jobData = {
       title: generatedTitle,
-      workers: workers,
+      workers: normalizedWorkers,
       location: location.trim(),
       city: location.split(',')[1]?.trim() || location.split(',')[0]?.trim() || 'Kanpur',
       startDate: startDate,
@@ -183,7 +189,15 @@ export default function ManualJobForm({ onPreviewJob }) {
                       type="number"
                       min="1"
                       value={worker.quantity}
-                      onChange={(e) => handleWorkerChange(idx, 'quantity', Math.max(1, parseInt(e.target.value, 10) || 1))}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        handleWorkerChange(idx, 'quantity', raw === '' ? '' : Math.max(1, parseInt(raw, 10) || 1));
+                      }}
+                      onBlur={() => {
+                        if (worker.quantity === '' || Number(worker.quantity) < 1) {
+                          handleWorkerChange(idx, 'quantity', 1);
+                        }
+                      }}
                       className="w-10 h-7 text-center bg-brandSurface border-y border-brandBorder text-xs font-bold focus:outline-none"
                     />
                     <button
@@ -204,9 +218,18 @@ export default function ManualJobForm({ onPreviewJob }) {
                     <span className="absolute left-2.5 top-1.5 text-xs font-bold text-primary-dark">₹</span>
                     <input
                       type="number"
+                      min="1"
                       step="50"
                       value={worker.dailyWage}
-                      onChange={(e) => handleWorkerChange(idx, 'dailyWage', parseInt(e.target.value, 10) || 500)}
+                      onChange={(e) => {
+                        const raw = e.target.value;
+                        handleWorkerChange(idx, 'dailyWage', raw === '' ? '' : parseInt(raw, 10));
+                      }}
+                      onBlur={() => {
+                        if (worker.dailyWage === '' || isNaN(Number(worker.dailyWage)) || Number(worker.dailyWage) <= 0) {
+                          handleWorkerChange(idx, 'dailyWage', 500);
+                        }
+                      }}
                       className="w-full bg-brandSurface border border-brandBorder rounded-lg pl-6 pr-2 py-1.5 text-xs font-bold text-primary-dark focus:outline-none focus:border-secondary"
                     />
                   </div>

@@ -119,6 +119,7 @@ export default function Profile() {
     setFormData(newProfile);
     setShowVoiceModal(false);
     setShowManualModal(false);
+    setShowLoginModal(false);
     setSaveToast(true);
     setTimeout(() => setSaveToast(false), 3000);
   };
